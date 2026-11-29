@@ -1,6 +1,6 @@
 # Public-release self-assessment
 
-Self-check for dsh-session-kit <code>0.14.1</code> (2026-11-28). The check was
+Self-check for dsh-session-kit <code>0.14.2</code> (2026-11-28). The check was
 code-and-test plus limited real <code>dsh web</code> spot checks; no live
 DeepSeek share API call and no real cross-machine restore. Evidence is marked
 by source:
@@ -68,7 +68,7 @@ From the plugin directory:
 node --test test/*.test.mjs
 ~~~
 
-Result: **365 tests, 359 passed, 0 failed, 6 skipped** (plain Node v22.23.2,
+Result: **367 tests, 361 passed, 0 failed, 6 skipped** (plain Node v22.23.2,
 about 0.26 s). The six skips are guarded tests that need a DSH repository
 checkout through <code>tsx</code>: compact-log product replay, two real JSONL
 persistence import cases, a real released v3 migration fixture, and the
@@ -80,12 +80,12 @@ From a DSH repository checkout:
 node --import tsx/esm --test dsh-session-kit/test/*.test.mjs
 ~~~
 
-Result: **365/365 passed, 0 skipped, 0 failed** (about 1.5 s). This run includes
+Result: **367/367 passed, 0 skipped, 0 failed** (about 1.5 s). This run includes
 the real persistence backend and product replay checks.
 
 Other checks: <code>node --check</code> passes for <code>index.js</code>,
 <code>src/client/index.js</code> and all <code>lib/*.js</code>; locale and package JSON
-parse; <code>npm pack --dry-run</code> reports 69 files, about 523 kB tarball (includes the README screenshot and the new decision record)
+parse; <code>npm pack --dry-run</code> reports 70 files, about 527 kB tarball (includes the README screenshot and the new decision record)
 
 ### 3.2 Real-backend and end-to-end evidence
 

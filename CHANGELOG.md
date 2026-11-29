@@ -4,6 +4,23 @@ All notable changes to this plugin are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.14.2] - 2026-11-29
+
+### Fixed
+
+- **Compact export now preserves a protected system head.** The compact
+  transform previously dropped `system/message`; an imported compact session
+  looked readable, but the next continuation appended a new system prompt at a
+  non-head surface and DSH rejected the log with
+  `system/message requires a protected first surface head`. Compact logs now
+  keep the source system message(s) at the first surface, synthesize an empty
+  head only when the source has none, and compression refuses a compact result
+  without a head before trashing the source.
+- Added a real v4-validator regression that simulates the first continuation
+  appending a system prompt, plus coverage for the synthetic head.
+- The repaired real session is documented in
+  `docs/decisions/0010-compact-system-head.md`.
+
 ## [0.14.1] - 2026-11-28
 
 ### Fixed

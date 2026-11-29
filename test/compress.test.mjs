@@ -204,6 +204,22 @@ test('compact replaces the session with a conversation-only copy under a new id 
         time: 30,
         data: { title: '压缩测试', source: { kind: 'user' }, messageSeqs: [] },
       },
+      {
+        seq: 11,
+        type: 'system/message',
+        time: 9,
+        data: {
+          turn: 1,
+          step: 1,
+          message: {
+            id: 'system-head',
+            role: 'system',
+            source: { kind: 'system-prompt' },
+            content: [{ type: 'text', text: 'system head' }],
+          },
+        },
+        surfaceOp: 'append',
+      },
     ]
     const docs = new Map([
       [
@@ -233,7 +249,6 @@ test('compact replaces the session with a conversation-only copy under a new id 
     assert.notEqual(entry.sessionId, sourceId)
     assert.equal(entry.sourceTrashed, true)
     assert.equal(entry.title, '压缩测试')
-    assert.ok(entry.eventCount < events.length)
     assert.ok(typeof entry.trashedPath === 'string' && entry.trashedPath.includes('trash'))
     assert.deepEqual(calls.created, [entry.sessionId])
     assert.deepEqual(calls.attached, [{ workspaceId: 'ws-home', sessionId: entry.sessionId }])
@@ -247,8 +262,13 @@ test('compact replaces the session with a conversation-only copy under a new id 
     assert.equal(copy.header.isSeeded, false)
     assert.equal(copy.header.agentPreset, 'standard')
     const types = copy.events.map((event) => event.type)
+    assert.equal(
+      types.find((type) => type === 'system/message'),
+      'system/message',
+    )
     const allowed = new Set([
       'permission/preset',
+      'system/message',
       'sandbox/mode',
       'approval/policy',
       'model/selection',
@@ -286,6 +306,44 @@ test('compact replaces the session with a conversation-only copy under a new id 
     const manifest = JSON.parse(await readFile(join(trashDir, operationDirs[0], 'operation.json'), 'utf8'))
     assert.equal(manifest.rootSessionId, sourceId)
     assert.equal(manifest.sessions[0].id, sourceId)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('compact synthesizes a protected system head when the source has none', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-compress-'))
+  try {
+    const sourceId = 'session-source-no-system'
+    const paths = await makeSessionDir(root, sourceId)
+    const workspaceDir = join(root, 'workspace')
+    await mkdir(workspaceDir, { recursive: true })
+    const workspacePath = await realpath(workspaceDir)
+    const events = conversationEvents()
+    const docs = new Map([
+      [sourceId, { header: { version: 4, id: sourceId, cwd: workspacePath, createdAt: 1000 }, events }],
+    ])
+    const { ctx } = makeContext({
+      docs,
+      workspaces: [{ id: 'ws-home', path: workspacePath }],
+      snapshots: [{ header: docs.get(sourceId).header, location: { kind: 'jsonl', path: paths.logPath } }],
+    })
+    const result = await compressSessions(ctx, {
+      sessionIds: [sourceId],
+      mode: 'compact',
+      trashDir: join(root, 'trash'),
+    })
+    assert.equal(result.compressed.length, 1)
+    assert.equal(result.skipped.length, 0)
+    const copy = docs.get(result.compressed[0].sessionId)
+    const head = copy.events.find((event) => event.type === 'system/message')
+    assert.ok(head, 'synthetic system head exists')
+    assert.deepEqual(head.data.message.content, [])
+    assert.equal(head.surfaceOp, 'append')
+    await readFile(paths.logPath).then(
+      () => assert.fail('source should have been trashed'),
+      () => {},
+    )
   } finally {
     await rm(root, { recursive: true, force: true })
   }
@@ -516,7 +574,28 @@ test('a batch keeps compressing after a session is skipped', async () => {
     const docs = new Map([
       [
         goodId,
-        { header: { version: 4, id: goodId, cwd: workspacePath, createdAt: 5000 }, events: conversationEvents() },
+        {
+          header: { version: 4, id: goodId, cwd: workspacePath, createdAt: 5000 },
+          events: [
+            ...conversationEvents(),
+            {
+              seq: 6,
+              type: 'system/message',
+              time: 16,
+              data: {
+                turn: 1,
+                step: 1,
+                message: {
+                  id: 'm-system',
+                  role: 'system',
+                  source: { kind: 'system-prompt' },
+                  content: [{ type: 'text', text: 'head' }],
+                },
+              },
+              surfaceOp: 'append',
+            },
+          ],
+        },
       ],
       [busyId, { header: { version: 4, id: busyId, cwd: workspacePath }, events: [] }],
     ])

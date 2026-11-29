@@ -45,6 +45,7 @@ const COMPACT_TYPES = new Set([
   'request/header',
   'request/context',
   'session/title',
+  'system/message',
   'turn/start',
   'step/start',
   'user/message',
@@ -374,7 +375,7 @@ function assertCompactStructure(result) {
   assert.equal(openTurn, undefined, 'every turn is closed')
   // Messages carry surfaceOp append; only assistant messages carry stream [].
   for (const event of events) {
-    if (event.type === 'user/message' || event.type === 'assistant/message') {
+    if (event.type === 'user/message' || event.type === 'assistant/message' || event.type === 'system/message') {
       assert.equal(event.surfaceOp, 'append', event.type + ' surfaceOp')
       assert.equal(event.sourceEventSeqs, undefined, event.type + ' has no sourceEventSeqs')
     } else {
@@ -408,6 +409,10 @@ test('compactSession drops the machinery and keeps the conversation spine', () =
   assert.deepEqual(source, snapshot, 'input log is not mutated')
 
   const types = new Set(result.events.map((event) => event.type))
+  assert.equal(types.has('system/message'), true, 'system head is preserved')
+  const system = result.events.find((event) => event.type === 'system/message')
+  assert.equal(system.data.message.id, 'msg-system')
+  assert.equal(system.surfaceOp, 'append')
   for (const dropped of [
     'assistant/chunk',
     'tool/call',
@@ -424,7 +429,6 @@ test('compactSession drops the machinery and keeps the conversation spine', () =
     'compaction/end',
     'llm/retry',
     'goal/change',
-    'system/message',
     'approval/asked',
     'plan/mode',
     'todo/write',
@@ -490,6 +494,22 @@ test('compactSession drops the machinery and keeps the conversation spine', () =
     headerSeq > turnOneStart && contextSeq > headerSeq && contextSeq < firstTurnEnd,
     'request records live inside turn 1',
   )
+})
+
+test('compactSession preserves the source system message as the protected first surface head', () => {
+  const source = realisticSource()
+  const result = compactSession(source)
+  assertCompactStructure(result)
+
+  const surfaces = result.events.filter((event) =>
+    ['system/message', 'user/message', 'developer/message', 'assistant/message', 'tool/result'].includes(event.type),
+  )
+  assert.equal(surfaces[0]?.type, 'system/message', 'system message is the first surface event')
+  assert.equal(surfaces[0].data.turn, 1)
+  assert.equal(surfaces[0].data.step, 1)
+  assert.equal(surfaces[0].data.message.id, 'msg-system')
+  assert.deepEqual(surfaces[0].data.message.content, [{ type: 'text', text: '旧的系统提示词' }])
+  assert.equal(surfaces[0].surfaceOp, 'append')
 })
 
 test('compactSession builds a standalone unseeded header and flattens fork history', () => {
@@ -583,7 +603,7 @@ test('compactSession tolerates empty and system-only sessions', () => {
   )
   assert.deepEqual(
     result.events.map((event) => event.type),
-    ['permission/preset', 'turn/start', 'step/start', 'step/end', 'turn/end'],
+    ['permission/preset', 'turn/start', 'step/start', 'system/message', 'step/end', 'turn/end'],
   )
 })
 
@@ -985,7 +1005,7 @@ test('compactSession emits no assistant message when a turn has no visible reply
   )
   assert.deepEqual(
     result.events.map((event) => event.type),
-    ['turn/start', 'step/start', 'user/message', 'step/end', 'turn/end'],
+    ['turn/start', 'step/start', 'system/message', 'user/message', 'step/end', 'turn/end'],
   )
 })
 
@@ -1108,6 +1128,49 @@ test('compactSession output is accepted by the real v4 artifact validator and re
     }
     assert.doesNotThrow(() => dsh.validator.restoreReleasedV4Artifact(artifact, dsh.session.KNOWN_SESSION_EVENT_TYPES))
     assert.doesNotThrow(() => dsh.session.Session.create(artifact.header.id, compact.events, artifact.header, 0))
+
+    // The original failure: DSH appended a new system prompt after the first
+    // continuation. With the compacted protected head in place this must stay valid.
+    const lastTurn = Math.max(
+      ...compact.events.filter((event) => event.type === 'turn/start').map((event) => event.data.turn),
+    )
+    const nextTurn = lastTurn + 1
+    const baseSeq = compact.events.length
+    const lastTime = Math.max(...compact.events.map((event) => event.time))
+    const continued = [
+      ...compact.events,
+      { type: 'turn/start', seq: baseSeq, time: lastTime + 1, data: { turn: nextTurn } },
+      { type: 'step/start', seq: baseSeq + 1, time: lastTime + 2, data: { turn: nextTurn, step: 1 } },
+      {
+        type: 'system/message',
+        seq: baseSeq + 2,
+        time: lastTime + 3,
+        data: {
+          turn: nextTurn,
+          step: 1,
+          message: {
+            id: 'continued-system-head',
+            role: 'system',
+            source: { kind: 'system-prompt' },
+            content: [{ type: 'text', text: 'updated system prompt' }],
+          },
+        },
+        surfaceOp: 'append',
+      },
+      { type: 'step/end', seq: baseSeq + 3, time: lastTime + 4, data: { turn: nextTurn, step: 1 } },
+      {
+        type: 'turn/end',
+        seq: baseSeq + 4,
+        time: lastTime + 5,
+        data: { turn: nextTurn, reason: { kind: 'completed' } },
+      },
+    ]
+    assert.doesNotThrow(() =>
+      dsh.validator.restoreReleasedV4Artifact(
+        { header: logicalHeaderOf(compact), events: continued, inheritedEventCount: 0 },
+        dsh.session.KNOWN_SESSION_EVENT_TYPES,
+      ),
+    )
   }
   // The validator is meaningful: a tampered turn number is refused.
   const compact = compactSession(realisticSource())

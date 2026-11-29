@@ -15,7 +15,8 @@ on-disk format by hand.
   row for storage size, format status, archived state and the derived related-file
   list.
 - Export selected sessions as one ZIP. **Compact** keeps the visible
-  conversation and the final answer of each turn; **compressed** keeps every
+  conversation and the final answer of each turn, and preserves the source
+  system message as the protected head; **compressed** keeps every
   event but truncates oversized output; **full** keeps the complete event log
   and attachments. Add optional whole-workspace trees with sensitive and build
   paths excluded.
@@ -62,7 +63,7 @@ on-disk format by hand.
 ## Install
 
 ```sh
-dsh plugin --profile web add github:czr-chu/dsh-session-kit#v0.14.1
+dsh plugin --profile web add github:czr-chu/dsh-session-kit#v0.14.2
 ```
 
 Restart `dsh web` after installing or upgrading. The plugin has no

@@ -1,6 +1,6 @@
 # Roadmap
 
-Shipped through 0.14.1:
+Shipped through 0.14.2:
 
 - session/workspace browsing, search, sorting, progressive per-group rendering,
   archived badges and selection;

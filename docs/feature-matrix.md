@@ -27,7 +27,7 @@ as of this check; tests are the authoritative coverage.
 | F6 | 相关文件推导、预览、逐文件勾选、移入回收站 | 实验性 | <code>lib/session-files.js</code>, <code>index.js</code>, <code>src/client/index.js</code> | <code>test/session-files.test.mjs</code>（4）、<code>test/index-files.test.mjs</code>（15）、<code>test/manage.test.mjs</code> | best-effort：shell 重定向、PTC/脚本产物、正文提及不可见；共享文件会影响其他会话；敏感文件若被推导到也会处理 |
 | F7 | 会话详情：存储大小（含所有代际）、格式状态、归档状态、相关文件列表 | 稳定（相关文件列表为实验性） | <code>lib/sessions.js</code>, <code>index.js</code>, <code>src/client/index.js</code> | <code>test/sessions.test.mjs</code>（20）、<code>test/index-detail.test.mjs</code>（15） | 大小按后端目录统计后回退 snapshot；文件列表同 F6 的近似性 |
 | F8 | 旧格式迁移（官方迁移链，单条/批量） | 稳定（受限：官方可能拒绝） | <code>lib/migrate.js</code>, <code>index.js</code> | <code>test/migrate.test.mjs</code>（9）、<code>test/index-migrate.test.mjs</code>（17） | 不强制转换；拒绝时源文件不变；开发期真实数据 38 个 v3-only 中 36 成功、2 个被官方拒绝 |
-| F9 | 精简（compact）与压缩（compressed）导出 | 稳定（压缩为新增，见 decisions/0001） | <code>lib/compact.js</code>, <code>lib/compressed.js</code>, <code>lib/export.js</code> | <code>test/compact.test.mjs</code>（16）、<code>test/compressed.test.mjs</code>（6）、<code>test/export.test.mjs</code>（15）、<code>test/index-export.test.mjs</code>（8） | compact 有损：丢弃工具调用、推理流、chunk、job、subagent 等；compressed 保留全部事件结构，但有损：流式增量置空、超长字符串截断（默认 8 KiB/串、16 KiB/事件） |
+| F9 | 精简（compact，保留 system head）与压缩（compressed）导出 | 稳定（见 decisions/0001、0010） | <code>lib/compact.js</code>, <code>lib/compressed.js</code>, <code>lib/export.js</code> | <code>test/compact.test.mjs</code>（16）、<code>test/compressed.test.mjs</code>（6）、<code>test/export.test.mjs</code>（15）、<code>test/index-export.test.mjs</code>（8） | compact 有损：丢弃工具调用、推理流、chunk、job、subagent 等；compressed 保留全部事件结构，但有损：流式增量置空、超长字符串截断（默认 8 KiB/串、16 KiB/事件） |
 | F10 | 全量导出、manifest、附件、按会话文件夹打包 | 稳定 | <code>lib/export.js</code>, <code>lib/zip.js</code>, <code>lib/attachments.js</code> | <code>test/export.test.mjs</code>（15）、<code>test/import.test.mjs</code>（21）、<code>test/index-export.test.mjs</code>（8，路由选项/ZIP 头）、<code>test/format.test.mjs</code>（3，header 保真） | 内存中构建 ZIP，默认 1 GiB 上限；无流式产出 |
 | F11 | 整工作区文件随包导出（敏感/构建目录排除，符号链接不跟随） | 稳定（受限） | <code>lib/workspace-files.js</code>, <code>lib/export.js</code> | <code>test/workspace-files.test.mjs</code>（13）、<code>test/export.test.mjs</code> | 目前只支持整树，不支持只挑 touched files；受 maxExportBytes/workspaceMaxBytes 与内存约束 |
 | F12 | ZIP / 裸 JSONL 导入为新会话；恢复 archived/pinned；重复预检/skipDuplicates；NDJSON 进度；可选恢复工作区文件 | 稳定 | <code>lib/import.js</code>, <code>index.js</code> | <code>test/import.test.mjs</code>（21：flags/重复/进度）、<code>test/index-import.test.mjs</code>（7：query 解析/413/503/NDJSON/真实归档端到端） | 不保留父/子会话血缘；子代理日志永不导入；要求格式版本一致（当前 v4）；重复项默认仍导入（新 id），仅 skipDuplicates 时过滤 |
@@ -45,7 +45,7 @@ as of this check; tests are the authoritative coverage.
 
 ## Cross-cutting notes
 
-- Test totals: 34 files, 365 tests. Plain <code>node --test</code> runs 359 and
+- Test totals: 34 files, 367 tests. Plain <code>node --test</code> runs 361 and
   skips 6 guarded cases that need a DSH checkout through <code>tsx</code>; with
   <code>tsx</code> the same 365 all pass. See <code>docs/self-assessment.md</code>.
 - Chat UI behavior is not part of the automated suite; treat F2/F16 as manually
