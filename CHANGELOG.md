@@ -4,6 +4,22 @@ All notable changes to this plugin are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.14.3] - 2026-12-05
+
+### Fixed
+
+- **Resident sessions are no longer reported as active.** Opening a session once
+  keeps it in DSH's in-memory `SessionStore` until the app exits; closing the
+  conversation does not dispose it. The plugin treated that `live` state as
+  “running or open”, so old idle sessions could not be archived, deleted, moved
+  or compressed. Dangerous operations now ask DSH's
+  `workspace/session-activity` waterfall (agent turns, subagents, jobs,
+  schedules) and only block real running work; the panel's guard follows the
+  same rule. `live` remains display-only. A malformed or non-array waterfall
+  answer is treated as “cannot confirm idle”, and the agent's `running` flag is
+  still checked as a backstop. See
+  [decisions/0011](docs/decisions/0011-live-is-not-active.md).
+
 ## [0.14.2] - 2026-11-29
 
 ### Fixed

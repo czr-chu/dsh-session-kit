@@ -51,6 +51,7 @@ lib/workspace-files.js   touched-file derivation + safe workspace tree walk
 lib/export.js            multi-session ZIP: manifest, session folders, attachments, workspaces
 lib/workspace-backup.js  one workspace: all sessions + one file tree, manifest.backup
 lib/import.js            archive preflight, new-session creation, workspace restore
+lib/activity.js          live-vs-running activity via the workspace/session-activity waterfall
 lib/manage.js            archive/unarchive, delete-to-trash with lineage and registry cleanup
 lib/move.js              copy a session into an existing/new workspace, verify, then trash the source
 lib/compress.js          compact/compressed replacement copy, verify, then trash the source
@@ -93,9 +94,12 @@ The right column groups its cards into five tabs (Export, Workspaces, Import,
 Trash, Checks) instead of stacking all six cards. The session selection bar
 only archives sessions; the whole-workspace archive lives in the Workspaces
 tab and says so. Rows and batch actions read `running`, `live` and `legacy` from
-the catalog and disable archive/delete/move before submitting; the backend's
-`assertNotActive` remains the final authority. See
-[decisions/0008](decisions/0008-tools-tabs-and-danger-guards.md).
+the catalog; only `running` disables archive/delete/move/compress. `live` means
+the Session is resident in the Host process (DSH keeps opened Sessions until the
+app exits), not that work is running, so it is display-only. The backend's
+`workspace/session-activity` waterfall remains the final authority. See
+[decisions/0008](decisions/0008-tools-tabs-and-danger-guards.md) and
+[decisions/0011](decisions/0011-live-is-not-active.md).
 
 ## Workspace backup
 
@@ -210,8 +214,9 @@ DSH derives workspace membership from the session header's `cwd`
 (`WorkspaceEntity.attachSession` requires that realpath), so a session cannot be
 re-labelled into another workspace in place. `POST /session-kit/move` (tool
 action `move`) therefore performs a **copy-then-trash** move per session
-(`lib/move.js`): preflight the source (skip live/running sessions, subagent
-transcripts and older-format logs before any write), copy it as a new session
+(`lib/move.js`): preflight the source (skip sessions with running work,
+subagent transcripts and older-format logs before any write; a resident but
+idle Session is not skipped), copy it as a new session
 with `cwd` = destination workspace path, read the copy back through
 `sessionQuery.readSession`, attach it to the destination, replay
 archived/pinned state best-effort, and only then move the source directory into

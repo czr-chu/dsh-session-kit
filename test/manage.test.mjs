@@ -363,7 +363,7 @@ test('deleteSession accepts the _no-cwd project directory', async (t) => {
   assert.equal(existsSync(stored.sessionDir), false)
 })
 
-test('deleteSession refuses live sessions and running descendants before moving anything', async (t) => {
+test('deleteSession deletes a resident-but-idle session', async (t) => {
   const fixture = deleteFixture(t)
   const persistence = {
     async list() {
@@ -375,25 +375,28 @@ test('deleteSession refuses live sessions and running descendants before moving 
     agents: { get: () => undefined },
     sessionPersistence: persistence,
   }).ctx
-  await assert.rejects(deleteSession(live, 'session-a', { trashDir: fixture.trashDir }), (error) => {
-    assert.equal(error.code, 'active')
-    assert.match(error.message, /活动会话/u)
-    return true
-  })
-  assert.equal(existsSync(fixture.root.sessionDir), true, 'live session is not moved')
+  const result = await deleteSession(live, 'session-a', { trashDir: fixture.trashDir })
+  assert.deepEqual(result.sessionIds, ['session-a', 'session-b', 'session-c'])
+  assert.equal(existsSync(fixture.root.sessionDir), false, 'resident-but-idle session is moved')
 
+  const runningFixture = deleteFixture(t)
+  const runningPersistence = {
+    async list() {
+      return runningFixture.snapshots
+    },
+  }
   const running = fakeContext({
     sessions: { get: () => undefined },
     agents: { get: (id) => (id === 'session-b' ? { status: 'running' } : undefined) },
-    sessionPersistence: persistence,
+    sessionPersistence: runningPersistence,
   }).ctx
-  await assert.rejects(deleteSession(running, 'session-a', { trashDir: fixture.trashDir }), (error) => {
+  await assert.rejects(deleteSession(running, 'session-a', { trashDir: runningFixture.trashDir }), (error) => {
     assert.equal(error.code, 'active')
     assert.match(error.message, /正在运行的代理/u)
     return true
   })
-  assert.equal(existsSync(fixture.root.sessionDir), true, 'running descendant blocks the whole delete')
-  assert.equal(existsSync(join(fixture.trashDir)), false, 'nothing was trashed')
+  assert.equal(existsSync(runningFixture.root.sessionDir), true, 'running descendant blocks the whole delete')
+  assert.equal(existsSync(join(runningFixture.trashDir)), false, 'nothing was trashed')
 })
 
 test('deleteSession reports a missing session without touching the store', async (t) => {

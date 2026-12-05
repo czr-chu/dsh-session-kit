@@ -3,7 +3,7 @@
 <img src="https://raw.githubusercontent.com/czr-chu/dsh-session-kit/main/assets/icon-512.png" width="72" align="right" alt="dsh-session-kit icon">
 
 **DeepSeek Harness 的会话管理、备份与迁移工具包。**
-Version **0.14.2** · 公开 beta · [English](README.md)
+Version **0.14.3** · 公开 beta · [English](README.md)
 
 dsh-session-kit 为 DeepSeek Harness（DSH）增加一个 **会话管理（Session manager）**
 面板和一个 <code>session_kit</code> agent 工具：按**工作区**备份整个项目（全部会话 +
@@ -46,7 +46,7 @@ dsh-session-kit 为 DeepSeek Harness（DSH）增加一个 **会话管理（Sessi
   按全部 / 活动 / 已归档筛选；可按最近更新、创建时间、标题或目录排序；单选、多选或全选。
   长分组每次渲染 25 行，点**显示更多**逐批展开；选择栏会提示当前筛选之外的已选数量。
 - 右侧工具列分为 **导出 / 工作区 / 导入 / 回收站 / 检查** 五个标签页，避免整列过长；
-  选择栏归档的是**会话**，整个工作区归档在“工作区”标签页。活动中的会话（运行中或已打开）会禁用归档、删除和迁移，并说明原因。
+  选择栏归档的是**会话**，整个工作区归档在“工作区”标签页。只有**正在运行**的会话会禁用归档、删除、迁移和压缩，并说明原因；仅仅还驻留在 DSH 内存里的会话不算活动。
 - 已归档会话仍在列表里显示，带 **归档** 徽标和暗色样式。
 - 子代理会话默认隐藏（可显式请求包含）。
 - 点击一行可查看 **存储大小**（含所有保留代际、排除 lock 文件）、格式状态与归档状态；
@@ -72,7 +72,7 @@ dsh-session-kit 为 DeepSeek Harness（DSH）增加一个 **会话管理（Sessi
 - **恢复**会在记录中的路径重建或复用工作区，逐个 attach 会话，只取消本次归档造成的
   归档状态（原本就归档的会话保持归档），恢复置顶，并在全部 attach 成功后才删除记录。
   部分失败会保留记录，可稍后重试。
-- 活动会话会导致归档失败并整体回滚。归档当前正在使用的工作区后，DSH 会离开该工作区；
+- 正在运行的会话会导致归档失败并整体回滚。归档当前正在使用的工作区后，DSH 会离开该工作区；
   需要从其他工作区（或新建工作区后）打开“会话管理”恢复记录。
 - 这不是备份：不复制、不移动、不删除任何文件。需要异地 ZIP 时请用工作区备份。
 
@@ -116,7 +116,7 @@ dsh-session-kit 为 DeepSeek Harness（DSH）增加一个 **会话管理（Sessi
   已归档行仍在本面板可见。
 - **删除是移动，不是抹除。** 会话目录及其 <code>origin: 'subagent'</code> 后代会移动到
   <code>$DSH_HOME/session-kit-trash/&lt;timestamp&gt;/</code>。用户可见的 fork/seeded
-  子会话会保留。活动会话与运行中的 agent 在移动前被拒绝；所有后端会话目录都要通过校验
+  子会话会保留。正在运行的会话与 agent 在移动前被拒绝；所有后端会话目录都要通过校验
   （规范目录名、规范项目目录、非符号链接），移动失败会回滚。
 - 每次删除都会在第一次移动前写入 `operation.json` 清单（每个会话的原目录、反推的会话根目录、
   删除前的归档/置顶快照）。之后清理工作区归属、置顶与归档状态；清理失败只记录日志，
@@ -251,10 +251,10 @@ dsh-session-kit 为 DeepSeek Harness（DSH）增加一个 **会话管理（Sessi
 
 ~~~bash
 # 从 GitHub 安装（建议固定 release tag）
-dsh plugin --profile web add github:czr-chu/dsh-session-kit#v0.14.2
+dsh plugin --profile web add github:czr-chu/dsh-session-kit#v0.14.3
 
 # 或直接从 GitHub Release 的 tgz 安装
-# dsh plugin --profile web add 'https://github.com/czr-chu/dsh-session-kit/releases/download/v0.14.2/dsh-session-kit-0.14.2.tgz'
+# dsh plugin --profile web add 'https://github.com/czr-chu/dsh-session-kit/releases/download/v0.14.3/dsh-session-kit-0.14.3.tgz'
 
 # 从本地 checkout 安装（便于迭代）
 dsh plugin --profile web add ~/src/dsh-session-kit
@@ -267,7 +267,7 @@ dsh plugin --profile web list --depth 0
 一行。
 
 桌面版/Web 的 **插件 → 添加插件** 对话框可直接输入 GitHub 仓库地址
-（`https://github.com/czr-chu/dsh-session-kit#v0.14.2`）、Release 的 `.tgz`
+（`https://github.com/czr-chu/dsh-session-kit#v0.14.3`）、Release 的 `.tgz`
 直链，或绝对本地目录。仓库是公开的，Git 安装不需要 GitHub token；完整说明见
 [docs/install.md](docs/install.md)。
 
@@ -439,7 +439,7 @@ npm test
 node --import tsx/esm --test dsh-session-kit/test/*.test.mjs
 ~~~
 
-预期：**367 个测试**，其中 6 个真实后端用例在纯 <code>node --test</code> 下 skip
+预期：**376 个测试**，其中 9 个真实后端用例在纯 <code>node --test</code> 下 skip
 （在通过 <code>tsx</code> 使用 DSH checkout 时会运行）。覆盖会话列表/读取、
 compact 构建、工作区文件收集与敏感排除、归档构建/导入（含 zip-slip 与 sha256 校验）、
 归档/回收站/永久删除语义、工作区迁移、多工作区备份、整个工作区归档/恢复、官方格式迁移，以及分享链接的规范化/构建/导入

@@ -187,6 +187,7 @@ test('move copies the log under a new id, attaches it, then trashes the source',
       snapshots: [{ header: docs.get(sourceId).header, location: { kind: 'jsonl', path: paths.logPath } }],
       archived: [sourceId],
       pinned: [sourceId],
+      live: () => ({}),
     })
 
     const result = await moveSessions(ctx, { workspaceId: 'ws-target', sessionIds: [sourceId], trashDir })
@@ -258,13 +259,14 @@ test('a seeded source becomes an unseeded standalone copy', async () => {
   }
 })
 
-test('a live source is skipped before any copy is written', async () => {
+test('a running source is skipped before any copy is written', async () => {
   const docs = new Map([['session-live', { header: { version: 4, id: 'session-live' }, events: [] }]])
   const { ctx, calls } = makeContext({
     docs,
     workspaces: [{ id: 'ws', path: tmpdir() }],
     snapshots: [],
     live: {},
+    agent: { status: 'running' },
   })
   const result = await moveSessions(ctx, { workspaceId: 'ws', sessionIds: ['session-live'] })
   assert.equal(result.moved.length, 0)

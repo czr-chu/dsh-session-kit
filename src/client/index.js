@@ -88,12 +88,12 @@ const zh = {
   'panel.workspaceArchiveSelect': '工作区',
   'panel.workspaceArchiveButton': '归档整个工作区',
   'panel.workspaceArchiveNoTarget': '没有可归档的工作区。',
-  'panel.workspaceArchiveActive': '该工作区有 {count} 个会话处于活动状态（运行中或已打开），关闭后才能归档整个工作区。',
+  'panel.workspaceArchiveActive': '该工作区有 {count} 个会话正在运行，停止后才能归档整个工作区。',
   'panel.workspaceArchiveTitle': '归档整个工作区',
   'panel.workspaceArchiveBody':
     '将归档「{title}」下的 {count} 个会话，并移除工作区注册。目录、会话日志和工作区文件都会保留，之后可以恢复这个工作区。',
   'panel.workspaceArchiveNote':
-    '活动会话会导致归档失败并回滚。归档当前正在使用的工作区后，DSH 会离开该工作区；可从其他工作区（或新建工作区后）打开会话管理查看归档记录并恢复。',
+    '正在运行的会话会导致归档失败并回滚。归档当前正在使用的工作区后，DSH 会离开该工作区；可从其他工作区（或新建工作区后）打开会话管理查看归档记录并恢复。',
   'panel.workspaceArchiveConfirm': '归档工作区',
   'panel.workspaceArchiveBusy': '正在归档…',
   'panel.workspaceArchiveDone': '工作区已归档',
@@ -238,7 +238,7 @@ const zh = {
   'panel.moveToWorkspace': '迁移到工作区',
   'panel.moveTitle': '迁移会话到工作区',
   'panel.moveBody':
-    '把 {count} 个会话复制到目标工作区（生成新会话 id），读回验证后把源会话移入回收站。活动会话、子代理转录和旧格式会话会被跳过。',
+    '把 {count} 个会话复制到目标工作区（生成新会话 id），读回验证后把源会话移入回收站。正在运行的会话、子代理转录和旧格式会话会被跳过。',
   'panel.moveTargetLabel': '目标工作区',
   'panel.moveTargetPlaceholder': '选择目标工作区',
   'panel.moveNoWorkspaces': '当前没有可选择的工作区。',
@@ -253,7 +253,7 @@ const zh = {
   'panel.moveSkipLine': '跳过 {id}：{reason}',
   'panel.moveFailed': '迁移失败',
   'panel.tooManyMove': '一次最多迁移 {max} 个会话',
-  'panel.moveReasonActive': '活动会话',
+  'panel.moveReasonActive': '正在运行的会话',
   'panel.moveReasonSubagent': '子代理转录',
   'panel.moveReasonFormat': '旧格式',
   'panel.moveReasonRead': '读取失败',
@@ -376,8 +376,7 @@ const zh = {
   'panel.deleteDone': '已删除 {count} 个会话（已移到 session-kit-trash）',
   'panel.actionFailed': '操作失败',
   'panel.guardTitle': '操作被阻止',
-  'panel.guardActive':
-    '{count} 个选中的会话处于活动状态（运行中或已打开），请先停止并在其他会话中关闭后再归档、删除、迁移或压缩。',
+  'panel.guardActive': '{count} 个选中的会话正在运行，请先停止后再归档、删除、迁移或压缩。',
   'panel.guardLegacyMove': '{count} 个选中的会话仍是旧格式，请先升级格式再迁移。',
   'panel.actionPartialFailed': '有 {count} 个会话操作失败',
   'panel.actionFailureLine': '{id}：{reason}',
@@ -471,7 +470,7 @@ const en = {
   'panel.workspaceArchiveButton': 'Archive whole workspace',
   'panel.workspaceArchiveNoTarget': 'No workspace can be archived.',
   'panel.workspaceArchiveActive':
-    '{count} session(s) in this workspace are active (running or open); stop and close them before archiving the workspace.',
+    '{count} session(s) in this workspace are still running; stop them before archiving the workspace.',
   'panel.workspaceArchiveTitle': 'Archive whole workspace',
   'panel.workspaceArchiveBody':
     'Archive the {count} session(s) under “{title}” and remove the workspace registration. The directory, session logs and workspace files are kept, and the workspace can be restored later.',
@@ -642,7 +641,7 @@ const en = {
   'panel.moveSkipLine': 'Skipped {id}: {reason}',
   'panel.moveFailed': 'Move failed',
   'panel.tooManyMove': 'At most {max} sessions can be moved at once',
-  'panel.moveReasonActive': 'live session',
+  'panel.moveReasonActive': 'running session',
   'panel.moveReasonSubagent': 'subagent transcript',
   'panel.moveReasonFormat': 'legacy format',
   'panel.moveReasonRead': 'read failed',
@@ -777,7 +776,7 @@ const en = {
   'panel.actionFailed': 'Action failed',
   'panel.guardTitle': 'Action blocked',
   'panel.guardActive':
-    '{count} selected session(s) are active (running or open); stop them and close them in their conversation before archiving, deleting, moving or compressing.',
+    '{count} selected session(s) are still running; stop them before archiving, deleting, moving or compressing.',
   'panel.guardLegacyMove': '{count} selected session(s) still use the legacy format; upgrade them before moving.',
   'panel.actionPartialFailed': '{count} sessions failed',
   'panel.actionFailureLine': '{id}: {reason}',
@@ -3081,7 +3080,7 @@ function SessionKitPanel(props) {
           const checked = selected.has(session.id)
           const archived = session.archived === true
           const rowBusy = busy !== ''
-          const rowBlock = session.running || session.live ? tr('panel.guardActive', { count: 1 }) : ''
+          const rowBlock = session.running ? tr('panel.guardActive', { count: 1 }) : ''
           const detail = details[session.id]
           const detailReady = detail !== undefined && detail.phase === 'ready'
           const detailOpen = openDetail === session.id
@@ -3754,7 +3753,7 @@ function SessionKitPanel(props) {
       ? 0
       : archiveTargetWorkspace.sessionIds.filter((id) => {
           const session = catalog.sessions.find((entry) => entry.id === id)
-          return session !== undefined && (session.running === true || session.live === true)
+          return session !== undefined && session.running === true
         }).length
   const archiveTargetBlock = archiveTargetRunning > 0
   const workspaceArchivePanel = h(

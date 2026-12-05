@@ -1,5 +1,8 @@
 # 0003 — 把会话迁移到另一个工作区（copy-then-trash）
 
+
+> 活动判定已由 [0011](0011-live-is-not-active.md) 修订：`live` 只是进程驻留，不再阻止迁移；只有 `workspace/session-activity` 报告的真实运行工作才跳过。
+
 - 状态：已采纳（2026-11-13）
 - 影响范围：`lib/move.js`、`index.js`、`src/client/index.js`、`lib/manage.js`（复用删除到回收站）
 
@@ -21,8 +24,9 @@ DSH 的工作区归属由**会话日志头里的 `cwd`** 决定：
 `lib/move.js` 的 `moveSessions(ctx, { workspaceId, sessionIds, trashDir })`
 对每个源会话按顺序执行：
 
-1. **预检**：源是活动会话（`sessions.get` 命中，或 `agents.get` 状态为
-   running）、子代理转录（`header.origin === 'subagent'`）、或旧格式
+1. **预检**：源有真实活动（官方 `workspace/session-activity` 报告
+   turn/job 等，或 `agents.get` 状态为 running）、子代理转录
+   （`header.origin === 'subagent'`）、或旧格式
    （`header.version !== 当前版本`）时直接跳过，**不写任何副本**；
 2. **复制成新会话**：`mintSessionId` 生成新 id，头写
    `version/createdAt/cwd=目标 workspace.path/isSeeded:false/delegationDepth:0`，

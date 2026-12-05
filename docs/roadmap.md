@@ -1,6 +1,6 @@
 # Roadmap
 
-Shipped through 0.14.2:
+Shipped through 0.14.3:
 
 - session/workspace browsing, search, sorting, progressive per-group rendering,
   archived badges and selection;
@@ -23,6 +23,9 @@ Shipped through 0.14.2:
   moving files;
 - DeepSeek public share-link import into a chosen workspace;
 - read-only attachment reference report (missing/unverifiable);
+- official DSH session-activity admission for delete/move/compress, so resident
+  but idle sessions are operable while running turns, jobs and subagents still
+  block;
 - one agent tool (`session_kit`) covering the same operations;
 - public-release documentation, security policy, CI and issue templates;
 - standard-schema `Config` validation, bundle icon and localized detail documents;

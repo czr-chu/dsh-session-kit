@@ -95,7 +95,7 @@ function makeContext(options) {
     ['sessionPersistence', persistence],
     ['sessionQuery', sessionQuery],
     ['sessions', { get: live, flush: async () => {} }],
-    ['agents', { get: () => options.agent }],
+    ['agents', { get: (id) => (typeof options.agent === 'function' ? options.agent(id) : options.agent) }],
     ['workspaceRegistry', registry],
     ['agentPresets', { resolve: async (id) => ({ id }) }],
   ])
@@ -444,7 +444,7 @@ test('compressed keeps every event and tool structure while emptying deltas and 
   }
 })
 
-test('live, subagent and legacy sources are skipped before any copy is written', async () => {
+test('running, subagent and legacy sources are skipped before any copy is written', async () => {
   const docs = new Map([
     ['session-live', { header: { version: 4, id: 'session-live', cwd: '/tmp' }, events: [] }],
     ['session-sub', { header: { version: 4, id: 'session-sub', origin: 'subagent', cwd: '/tmp' }, events: [] }],
@@ -455,6 +455,7 @@ test('live, subagent and legacy sources are skipped before any copy is written',
     workspaces: [],
     snapshots: [],
     live: (id) => (id === 'session-live' ? {} : undefined),
+    agent: (id) => (id === 'session-live' ? { status: 'running' } : undefined),
   })
 
   const result = await compressSessions(ctx, { sessionIds: ['session-live', 'session-sub', 'session-old'] })
@@ -605,6 +606,7 @@ test('a batch keeps compressing after a session is skipped', async () => {
       workspaces: [{ id: 'ws', path: workspacePath }],
       snapshots: [{ header: docs.get(goodId).header, location: { kind: 'jsonl', path: paths.logPath } }],
       live: (id) => (id === busyId ? {} : undefined),
+      agent: (id) => (id === busyId ? { status: 'running' } : undefined),
     })
 
     const result = await compressSessions(ctx, {

@@ -1,5 +1,7 @@
 # 0008 — Tools panel tabs and dangerous-action guards
 
+> 活动判定已由 [0011](0011-live-is-not-active.md) 修订：客户端 guard 只看 `running`；`live` 仅展示，不再阻塞。
+
 Date: 2026-11-14
 Status: accepted
 Scope: `src/client/index.js`, `src/client/styles.module.css`, `test/client-build.test.mjs`
@@ -58,9 +60,9 @@ the controls looked usable when the operation was guaranteed to fail.
 
 - Switching tabs adds one click; the default Export tab is the most common
   entry point.
-- The browser guard uses `running`, `live` and `legacy` from
-  `GET /session-kit/list`. The backend error path remains necessary for states
-  the catalog does not expose.
+- The browser guard uses `running` and `legacy` from `GET /session-kit/list`;
+  `live` is display-only (revised by [0011](0011-live-is-not-active.md)). The
+  backend error path remains necessary for states the catalog does not expose.
 - The tab state is local and resets when the panel reloads.
 
 ## Verification

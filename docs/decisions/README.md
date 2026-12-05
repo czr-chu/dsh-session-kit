@@ -29,3 +29,4 @@ Template: [change-documentation.md §3](../change-documentation.md#3-decision-re
 | 0008 | [工具面板分页与危险操作保护](0008-tools-tabs-and-danger-guards.md) | 已采纳 | `src/client/index.js`, `src/client/styles.module.css`, `test/client-build.test.mjs` |
 | 0009 | [破坏性会话重写：工作区迁移与会话压缩](0009-destructive-session-rewrites.md) | 已采纳 | `lib/move.js`, `lib/compress.js`, `index.js`, `src/client/index.js` |
 | 0010 | [compact 日志保留受保护的 system head](0010-compact-system-head.md) | 已采纳 | `lib/compact.js`, `lib/compress.js`, `test/compact.test.mjs`, `test/compress.test.mjs` |
+| 0011 | [“live”不等于活动：危险操作改用 DSH 活动瀑布](0011-live-is-not-active.md) | 已采纳 | `lib/activity.js`, `lib/manage.js`, `lib/move.js`, `lib/compress.js`, `src/client/guards.js`, `src/client/index.js` |

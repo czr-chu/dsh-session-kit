@@ -4,7 +4,7 @@
 
 **Session manager, backup, and migration toolkit for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness).**
 
-Version **0.14.2** · public beta · [中文说明](README.zh.md)
+Version **0.14.3** · public beta · [中文说明](README.zh.md)
 
 dsh-session-kit adds a **Session manager** panel and a <code>session_kit</code> agent
 tool to DeepSeek Harness (DSH). It backs up a whole **workspace** (every session
@@ -59,8 +59,9 @@ storage layout or rewriting session files by hand.
   selected ids that the current filter hides.
 - The tools column is split into **Export**, **Workspaces**, **Import**,
   **Trash** and **Checks** tabs so it stays short. The selection bar archives
-  sessions; the Workspaces tab archives a whole workspace. Active sessions
-  (running or open) disable archive/delete/move and explain why.
+  sessions; the Workspaces tab archives a whole workspace. Only sessions with
+  running work disable archive/delete/move/compress and explain why; a session
+  that is merely still resident in DSH memory is not treated as active.
 - Archived sessions stay visible with an **archived** badge and a dimmed row.
 - Subagent transcripts are hidden by default (they can be requested explicitly).
 - Click a row for its **storage size** (all retained generations, lock files
@@ -332,10 +333,10 @@ a Web or Desktop deployment; a headless deployment still gets the
 
 ~~~bash
 # from GitHub (recommended: pin a release tag)
-dsh plugin --profile web add github:czr-chu/dsh-session-kit#v0.14.2
+dsh plugin --profile web add github:czr-chu/dsh-session-kit#v0.14.3
 
 # or directly from a GitHub Release tarball
-# dsh plugin --profile web add 'https://github.com/czr-chu/dsh-session-kit/releases/download/v0.14.2/dsh-session-kit-0.14.2.tgz'
+# dsh plugin --profile web add 'https://github.com/czr-chu/dsh-session-kit/releases/download/v0.14.3/dsh-session-kit-0.14.3.tgz'
 
 # from a local checkout (iterating on the plugin)
 dsh plugin --profile web add ~/src/dsh-session-kit
@@ -348,7 +349,7 @@ Restart <code>dsh web</code> after installing, then refresh the page. The sideba
 gets a **Session manager** row under Plugins.
 
 In the Desktop/Web **Plugins → Add plugin** dialog, enter either the GitHub
-repository URL (`https://github.com/czr-chu/dsh-session-kit#v0.14.2`), the
+repository URL (`https://github.com/czr-chu/dsh-session-kit#v0.14.3`), the
 Release `.tgz` URL, or an absolute local directory. The repository is public; no
 GitHub token is needed for a Git install. See [docs/install.md](docs/install.md)
 for the repository requirements and offline install.
@@ -554,7 +555,7 @@ npm test
 node --import tsx/esm --test dsh-session-kit/test/*.test.mjs
 ~~~
 
-Expected result: **367 tests**, with 6 guarded real-backend cases skipped under
+Expected result: **376 tests**, with 9 guarded real-backend cases skipped under
 plain <code>node --test</code> (they run when the DSH checkout is available
 through <code>tsx</code>). The suite covers session listing/reading, compact
 building, workspace file collection and sensitive exclusions, archive

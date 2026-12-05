@@ -1,5 +1,8 @@
 # 0009 — Destructive session rewrites: workspace move and compression
 
+
+> 活动判定已由 [0011](0011-live-is-not-active.md) 修订：`live` 只是进程驻留，不再阻止迁移/压缩；只有真实运行工作才跳过。
+
 Date: 2026-11-28
 Status: accepted
 Scope: `lib/move.js`, `lib/compress.js`, `index.js`, `src/client/index.js`
@@ -69,7 +72,7 @@ Both operations use two dialogs:
 
 The Host independently requires `confirm: true` for `/move` and
 `/compress`; a client cannot skip the server-side confirmation. The browser
-guards (running/live/legacy) are an early warning only; the backend remains the
+guards (running/legacy) are an early warning only; the backend remains the
 authority and never stops an agent automatically.
 
 ## Audit of earlier high-risk surfaces
