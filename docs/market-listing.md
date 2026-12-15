@@ -14,28 +14,12 @@ catalog. Listing does **not** require an npm package: a GitHub-only entry may om
 - npm: **not published** under this name (see below)
 - Catalog PR: <https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/15048> (merged 2026-11-13)
 - Catalog entry: `data/plugins/czr-chu__dsh-session-kit.yml`
-- Catalog update branch: `czr-chu/awesome-dsh-plugin:update-dsh-session-kit-market`
-- Open PR: <https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/compare/main...czr-chu:update-dsh-session-kit-market?expand=1>
-- The merged upstream entry still pins `tarball` to v0.13.0; the branch changes it to the floating asset below so the DSH Market can offer updates
+- Catalog update PR: <https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/21190> (merged 2026-12-07)
+- The catalog now points at the floating stable asset, so the Market can offer updates
 
 ## Catalog entry
 
-Current merged entry (update pending):
-
-```yaml
-tarball: https://github.com/czr-chu/dsh-session-kit/releases/download/v0.13.0/dsh-session-kit-0.13.0.tgz
-```
-
-Replace that line with the floating, stable asset name:
-
-```yaml
-tarball: https://github.com/czr-chu/dsh-session-kit/releases/latest/download/dsh-session-kit.tgz
-```
-
-The full entry should be:
-
-Fork `awesome-dsh-plugin/awesome-dsh-plugin`, edit
-`data/plugins/czr-chu__dsh-session-kit.yml`:
+Current merged entry:
 
 ```yaml
 url: https://github.com/czr-chu/dsh-session-kit
@@ -48,8 +32,7 @@ icon: https://raw.githubusercontent.com/czr-chu/dsh-session-kit/main/assets/icon
 tarball: https://github.com/czr-chu/dsh-session-kit/releases/latest/download/dsh-session-kit.tgz
 ```
 
-Open a PR against `main`. After merge the catalog regenerates; the market reads
-it on open, usually within a day. Direct edit link:
+The catalog regenerates on merge; the market reads it on open. Direct edit link:
 <https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/edit/main/data/plugins/czr-chu__dsh-session-kit.yml>.
 
 ## Why the Market showed no update
@@ -81,9 +64,9 @@ After the catalog entry points at the stable alias, the Market can:
 2. read `package.json` at that tag and compare `version`;
 3. offer the update with the stable alias as the install target.
 
-Until the catalog update is merged, existing Market-installed copies still use
-their pinned spec and will not show an update. The CLI/GitHub-tag install path
-is unaffected.
+Before #21190 merged, existing Market-installed copies used a pinned spec and
+did not show an update. With the floating entry merged, the Market can resolve
+the latest tag; the CLI/GitHub-tag install path is unaffected.
 
 ## Why GitHub-only (npm naming)
 
