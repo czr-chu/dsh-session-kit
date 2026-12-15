@@ -4,7 +4,7 @@
 
 **Session manager, backup, and migration toolkit for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness).**
 
-Version **0.14.3** · public beta · [中文说明](README.zh.md)
+Version **0.15.0** · public beta · [中文说明](README.zh.md)
 
 dsh-session-kit adds a **Session manager** panel and a <code>session_kit</code> agent
 tool to DeepSeek Harness (DSH). It backs up a whole **workspace** (every session
@@ -67,6 +67,9 @@ storage layout or rewriting session files by hand.
 - Click a row for its **storage size** (all retained generations, lock files
   excluded), format status and archived state. The list itself never opens cold
   session logs.
+- On DSH 0.3, titles and list metadata are read through the zero-I/O session
+  projection cache; cache misses use the official batch title reader. Exports
+  reuse the listing index, and read-only scans skip the second full-log clone.
 
 ### Workspace backup (recommended for projects)
 
@@ -326,17 +329,17 @@ Example prompts you can give the agent:
 
 ## Install
 
-**Requirements:** DSH <code>0.2.1-rc.3</code> or newer, session format v4, Node 22+
-for the plugin (the shipped DSH CLI requires Node 24.9+). The browser panel needs
+**Requirements:** DSH <code>0.2.1-rc.3</code>–<code>0.2.x</code>, or <code>0.3.0-rc.2</code>–<code>0.3.x</code>, session format v4, Node 22+
+for the plugin (DSH 0.3 requires Node 24.22.3+ or 26.13.1+). The browser panel needs
 a Web or Desktop deployment; a headless deployment still gets the
 <code>session_kit</code> tool.
 
 ~~~bash
 # from GitHub (recommended: pin a release tag)
-dsh plugin --profile web add github:czr-chu/dsh-session-kit#v0.14.3
+dsh plugin --profile web add github:czr-chu/dsh-session-kit#v0.15.0
 
 # or directly from a GitHub Release tarball
-# dsh plugin --profile web add 'https://github.com/czr-chu/dsh-session-kit/releases/download/v0.14.3/dsh-session-kit-0.14.3.tgz'
+# dsh plugin --profile web add 'https://github.com/czr-chu/dsh-session-kit/releases/download/v0.15.0/dsh-session-kit-0.15.0.tgz'
 
 # from a local checkout (iterating on the plugin)
 dsh plugin --profile web add ~/src/dsh-session-kit
@@ -349,7 +352,7 @@ Restart <code>dsh web</code> after installing, then refresh the page. The sideba
 gets a **Session manager** row under Plugins.
 
 In the Desktop/Web **Plugins → Add plugin** dialog, enter either the GitHub
-repository URL (`https://github.com/czr-chu/dsh-session-kit#v0.14.3`), the
+repository URL (`https://github.com/czr-chu/dsh-session-kit#v0.15.0`), the
 Release `.tgz` URL, or an absolute local directory. The repository is public; no
 GitHub token is needed for a Git install. See [docs/install.md](docs/install.md)
 for the repository requirements and offline install.
@@ -494,8 +497,8 @@ More detail: [docs/security.md](docs/security.md) and the [privacy audit](docs/p
 
 ## Compatibility
 
-- DSH <code>0.2.1-rc.3</code> or newer; session format **v4**.
-- Node.js 22+ for the plugin; the shipped DSH CLI requires Node 24.9+.
+- DSH <code>0.2.1-rc.3</code>–<code>0.2.x</code> or <code>0.3.0-rc.2</code>–<code>0.3.x</code>; session format **v4**.
+- Node.js 22+ for the plugin; DSH 0.3 requires Node 24.22.3+ (or 26.13.1+).
 - Web and Desktop deployments get the panel; headless deployments get the agent
   tool.
 - Import requires the archive's session format to match the running DSH; export
@@ -555,7 +558,7 @@ npm test
 node --import tsx/esm --test dsh-session-kit/test/*.test.mjs
 ~~~
 
-Expected result: **376 tests**, with 9 guarded real-backend cases skipped under
+Expected result: **382 tests**, with 9 guarded real-backend cases skipped under
 plain <code>node --test</code> (they run when the DSH checkout is available
 through <code>tsx</code>). The suite covers session listing/reading, compact
 building, workspace file collection and sensitive exclusions, archive

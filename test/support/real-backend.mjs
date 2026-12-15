@@ -55,6 +55,17 @@ export async function createRealBackend() {
 /** Validate one header + event list with the product's own replay validator. */
 export async function replayValidate(header, events) {
   try {
+    // DSH 0.3 moved Session/replay validation out of dsh-session into the
+    // session store; 0.2.x only has the legacy static Session.create factory.
+    try {
+      const store = await import('@deepseek-ai/dsh-session-store')
+      if (typeof store.validateSessionLog === 'function') {
+        store.validateSessionLog(header, events, 0)
+        return { ok: true }
+      }
+    } catch {
+      // An older DSH does not ship the session-store validator.
+    }
     const { Session } = await import('@deepseek-ai/dsh-session')
     Session.create(header.id, events, header, 0)
     return { ok: true }

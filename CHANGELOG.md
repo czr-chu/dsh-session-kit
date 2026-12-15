@@ -4,6 +4,40 @@ All notable changes to this plugin are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.15.0] - 2026-12-15
+
+### Added
+
+- **DSH 0.3.0-rc.2 support.** The plugin now declares
+  `engines.dsh` / `@deepseek-ai/dsh` `>=0.2.1-rc.3 <0.2.2-0 || >=0.2.2-0 <0.3.0-0 || >=0.3.0-rc.2 <0.4.0-0`,
+  so 0.2.x installations keep working and the 0.3 desktop profile no longer
+  refuses the bundle with `incompatible-version`.
+- **DSH 0.3 session projections are used for listing.** Titles and
+  `sessionListMetadata` come from
+  `sessionProjections.getProjectionsFromCache(header, ['title', 'sessionListMetadata'], …)`
+  instead of the removed `sessionProjectionCache.cachedSnapshot`; the old cache
+  and `cachedPredecessorTitle` remain a fallback for 0.2.x. Live rows use the
+  new `sessionQuery.getListMetadata(live)` for their last-prompt time.
+- Missing titles are filled through `sessionQuery.readTitleSnapshots(ids)`
+  (one corpus listing plus DSH's bounded parallel reads) instead of one
+  `readTitle` call per session.
+
+### Changed
+
+- **Listing and export performance.** The session list avoids per-row log reads
+  for projection-cache hits and batches cache misses; export reuses the listing
+  index's format version instead of scanning the corpus twice.
+- Read-only export and attachment scanning trust DSH 0.3's already-detached
+  `readSession` snapshot (`{clone:false}`) instead of deep-cloning the full log
+  a second time; write paths keep the clone.
+- The attachment reference report scans up to 300 sessions with a bounded
+  4-way cold-log concurrency while preserving selected order.
+- DSH 0.3 upgrade-guide audit is recorded in
+  [decisions/0012](docs/decisions/0012-dsh-0.3-adaptation-and-performance.md).
+- Test suite: 382 tests (373 pass, 9 guarded real-backend skips), including the
+  new projection, batch-title, clone-bypass, export-index and concurrency
+  coverage.
+
 ## [0.14.3] - 2026-12-05
 
 ### Fixed

@@ -91,9 +91,10 @@ function makeAttachments() {
  * @param {object} facts - docs, index entries, attachments, compactSession.
  * @returns {object} helper module.
  */
-function makeDeps({ docs, indexEntries = [], attachments = makeAttachments(), compactSession } = {}) {
+function makeDeps({ docs, indexEntries = [], attachments = makeAttachments(), compactSession, calls } = {}) {
   return {
     async detectFormatVersion() {
+      if (calls !== undefined) calls.detectFormatVersion += 1
       return 4
     },
     async readSessionDoc(ctx, id) {
@@ -102,6 +103,7 @@ function makeDeps({ docs, indexEntries = [], attachments = makeAttachments(), co
       return structuredClone(doc)
     },
     async listSessionEntries() {
+      if (calls !== undefined) calls.listSessionEntries += 1
       return indexEntries
     },
     servicesOf() {
@@ -124,6 +126,29 @@ function makeDeps({ docs, indexEntries = [], attachments = makeAttachments(), co
 function entryMap(data) {
   return new Map(readZipEntries(data).map((entry) => [entry.name, entry.data]))
 }
+
+test('reuses the listing index instead of a second corpus scan for the format version', async () => {
+  const calls = { detectFormatVersion: 0, listSessionEntries: 0 }
+  const deps = makeDeps({
+    docs: { s1: makeDoc('s1') },
+    indexEntries: [
+      {
+        id: 's1',
+        title: '会话一',
+        cwd: '/work/one',
+        createdAt: 1000,
+        updatedAt: 1000,
+        formatVersion: 4,
+        eventCount: 4,
+      },
+    ],
+    calls,
+  })
+  const built = await buildArchive({}, { sessionIds: ['s1'], mode: 'full', deps, now: 1730000000000 })
+  assert.equal(calls.listSessionEntries, 1)
+  assert.equal(calls.detectFormatVersion, 0, 'the index already has every header')
+  assert.equal(built.manifest.source.sessionFormatVersion, 4)
+})
 
 test('full archive carries per-session folders, manifest, README, meta and attachments', async () => {
   const attachments = makeAttachments()

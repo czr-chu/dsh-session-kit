@@ -164,13 +164,23 @@ manifest and each `sessions/<id>/meta.json` also carry the registry's
 
 ## Listing model
 
-`/session-kit/list` never opens a cold session log. Titles come from the
-projection cache (`sessionProjectionCache.cachedSnapshot`), including the
-predecessor-title hint for checkpoints written before a format-generation
-migration; live sessions use the title service's in-memory fold. Archived ids
-from the registry are merged into the listing even when the session-query
-corpus does not return them, so an archived conversation is always visible and
-marked. The list endpoint is O(one persistence scan + rows), not O(rows × log).
+`/session-kit/list` never opens a cold session log on the normal path. DSH 0.3
+titles and list metadata come from the zero-I/O
+`sessionProjections.getProjectionsFromCache(header, ['title',
+'sessionListMetadata'])`; the older `sessionProjectionCache.cachedSnapshot` and
+`cachedPredecessorTitle` hints remain a 0.2.x fallback. Live sessions use the
+title service's in-memory fold and `sessionQuery.getListMetadata(live)` for
+their last-prompt time. Missing titles are filled with the official batch
+`sessionQuery.readTitleSnapshots(ids)` when available. Archived ids from the
+registry are merged into the listing even when the session-query corpus does
+not return them, so an archived conversation is always visible and marked. The
+list endpoint is O(one persistence scan + rows), not O(rows × log).
+
+Read-only scans avoid a second full-log copy: DSH 0.3's `readSession` returns
+detached clones, so export and attachment inspection pass `{clone:false}` to
+the plugin helper. Export derives the format generation from the listing index
+it already has and performs only one corpus scan. The attachment report reads
+cold logs with a bounded four-way pool while preserving selected order.
 
 ## Management model
 

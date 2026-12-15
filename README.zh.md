@@ -3,7 +3,7 @@
 <img src="https://raw.githubusercontent.com/czr-chu/dsh-session-kit/main/assets/icon-512.png" width="72" align="right" alt="dsh-session-kit icon">
 
 **DeepSeek Harness 的会话管理、备份与迁移工具包。**
-Version **0.14.3** · 公开 beta · [English](README.md)
+Version **0.15.0** · 公开 beta · [English](README.md)
 
 dsh-session-kit 为 DeepSeek Harness（DSH）增加一个 **会话管理（Session manager）**
 面板和一个 <code>session_kit</code> agent 工具：按**工作区**备份整个项目（全部会话 +
@@ -51,6 +51,8 @@ dsh-session-kit 为 DeepSeek Harness（DSH）增加一个 **会话管理（Sessi
 - 子代理会话默认隐藏（可显式请求包含）。
 - 点击一行可查看 **存储大小**（含所有保留代际、排除 lock 文件）、格式状态与归档状态；
   列表本身不会打开冷会话日志。
+- 在 DSH 0.3 上，标题与列表元数据走零 I/O 的会话投影缓存，缓存缺失时用官方批量
+  标题读取；导出复用列表索引，只读扫描不再做第二次全量日志克隆。
 
 ### 工作区备份（项目推荐）
 
@@ -245,16 +247,16 @@ dsh-session-kit 为 DeepSeek Harness（DSH）增加一个 **会话管理（Sessi
 
 ## 安装
 
-**要求：** DSH <code>0.2.1-rc.3</code> 或更新；会话格式 v4；插件本身需要 Node 22+
-（DSH CLI 需要 Node 24.9+）。浏览器面板需要 Web 或 Desktop 部署；headless 部署仍可使用
+**要求：** DSH <code>0.2.1-rc.3</code>–<code>0.2.x</code> 或 <code>0.3.0-rc.2</code>–<code>0.3.x</code>；会话格式 v4；插件本身需要 Node 22+
+（DSH 0.3 需要 Node 24.22.3+ 或 26.13.1+）。浏览器面板需要 Web 或 Desktop 部署；headless 部署仍可使用
 <code>session_kit</code> 工具。
 
 ~~~bash
 # 从 GitHub 安装（建议固定 release tag）
-dsh plugin --profile web add github:czr-chu/dsh-session-kit#v0.14.3
+dsh plugin --profile web add github:czr-chu/dsh-session-kit#v0.15.0
 
 # 或直接从 GitHub Release 的 tgz 安装
-# dsh plugin --profile web add 'https://github.com/czr-chu/dsh-session-kit/releases/download/v0.14.3/dsh-session-kit-0.14.3.tgz'
+# dsh plugin --profile web add 'https://github.com/czr-chu/dsh-session-kit/releases/download/v0.15.0/dsh-session-kit-0.15.0.tgz'
 
 # 从本地 checkout 安装（便于迭代）
 dsh plugin --profile web add ~/src/dsh-session-kit
@@ -267,7 +269,7 @@ dsh plugin --profile web list --depth 0
 一行。
 
 桌面版/Web 的 **插件 → 添加插件** 对话框可直接输入 GitHub 仓库地址
-（`https://github.com/czr-chu/dsh-session-kit#v0.14.3`）、Release 的 `.tgz`
+（`https://github.com/czr-chu/dsh-session-kit#v0.15.0`）、Release 的 `.tgz`
 直链，或绝对本地目录。仓库是公开的，Git 安装不需要 GitHub token；完整说明见
 [docs/install.md](docs/install.md)。
 
@@ -388,8 +390,8 @@ $DSH_HOME/session-kit-trash/<timestamp>/
 
 ## 兼容性
 
-- DSH <code>0.2.1-rc.3</code> 或更新；会话格式 **v4**。
-- 插件需要 Node.js 22+；DSH CLI 需要 Node 24.9+。
+- DSH <code>0.2.1-rc.3</code>–<code>0.2.x</code> 或 <code>0.3.0-rc.2</code>–<code>0.3.x</code>；会话格式 **v4**。
+- 插件需要 Node.js 22+；DSH 0.3 需要 Node 24.22.3+（或 26.13.1+）。
 - Web 与 Desktop 部署有面板；headless 部署只有 agent 工具。
 - 导入要求归档的会话格式与当前 DSH 一致；请在匹配版本导出或先升级/迁移。
 - DSH 公开 API 仍处于 pre-stable；插件通过 <code>ctx.get(...)</code> 读取能力，
@@ -439,7 +441,7 @@ npm test
 node --import tsx/esm --test dsh-session-kit/test/*.test.mjs
 ~~~
 
-预期：**376 个测试**，其中 9 个真实后端用例在纯 <code>node --test</code> 下 skip
+预期：**382 个测试**，其中 9 个真实后端用例在纯 <code>node --test</code> 下 skip
 （在通过 <code>tsx</code> 使用 DSH checkout 时会运行）。覆盖会话列表/读取、
 compact 构建、工作区文件收集与敏感排除、归档构建/导入（含 zip-slip 与 sha256 校验）、
 归档/回收站/永久删除语义、工作区迁移、多工作区备份、整个工作区归档/恢复、官方格式迁移，以及分享链接的规范化/构建/导入

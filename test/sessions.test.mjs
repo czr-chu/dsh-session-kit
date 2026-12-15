@@ -126,6 +126,21 @@ test('readSessionDoc flushes a live session, then returns a detached replay-vali
   assert.equal(sourceEvents[0].seq, 0)
 })
 
+test('readSessionDoc can trust the query service detached snapshot for read-only scans', async () => {
+  const sourceHeader = headerFixture({ id: 'session-a' })
+  const sourceEvents = [{ type: 'turn/start', seq: 0, time: 1, data: { turn: 1 } }]
+  const ctx = fakeContext({
+    sessionQuery: {
+      async readSession() {
+        return { session: sourceHeader, events: sourceEvents, inheritedEventCount: 0 }
+      },
+    },
+  })
+  const doc = await readSessionDoc(ctx, 'session-a', { clone: false })
+  assert.equal(doc.header, sourceHeader, 'no second deep clone for a read-only consumer')
+  assert.equal(doc.events, sourceEvents)
+})
+
 test('readSessionDoc reports unreadable and absent sessions with readable errors', async () => {
   await assert.rejects(readSessionDoc(fakeContext(), 'session-a'), /会话查询服务不可用/)
   await assert.rejects(
@@ -777,6 +792,106 @@ test('listSessionEntries reads cached titles and fills only missing titles from 
   assert.equal(entries[0].title, '缓存标题')
   assert.equal(entries[1].title, '补读标题')
   assert.deepEqual(titleReads, ['session-b'], 'only the cache miss is read')
+})
+
+test('listSessionEntries accepts a preloaded workspace list for the list route', async () => {
+  let registryCalls = 0
+  const ctx = fakeContext({
+    sessionQuery: {
+      async listSessions() {
+        return [{ header: headerFixture({ id: 'session-a', cwd: '/work/demo' }) }]
+      },
+      async readTitleSnapshots() {
+        return [{ sessionId: 'session-a', status: 'fulfilled', value: { session: { id: 'session-a' } } }]
+      },
+    },
+    workspaceRegistry: {
+      async list() {
+        registryCalls += 1
+        return [{ id: 'workspace-1', title: 'demo', path: '/work/demo', sessionIds: ['session-a'] }]
+      },
+    },
+  })
+  const workspaces = [{ workspaceId: 'workspace-1', title: 'demo', path: '/work/demo', sessionIds: ['session-a'] }]
+  const entries = await listSessionEntries(ctx, { workspaces })
+  assert.equal(entries[0].workspaceId, 'workspace-1')
+  assert.equal(registryCalls, 0, 'the route preloaded the workspace roster once')
+})
+
+test('listSessionEntries uses the DSH 0.3 projection service and live list metadata', async () => {
+  const live = { id: 'session-live' }
+  const ctx = fakeContext({
+    sessionQuery: {
+      async listSessions() {
+        return [
+          { header: headerFixture({ id: 'session-live' }) },
+          { header: headerFixture({ id: 'session-cold', createdAt: 5 }) },
+        ]
+      },
+      getListMetadata(session) {
+        assert.equal(session, live, 'live list metadata is read from the attached Session')
+        return { blank: false, lastPromptAt: 111 }
+      },
+    },
+    sessions: { get: (id) => (id === 'session-live' ? live : undefined) },
+    sessionTitle: {
+      get(session) {
+        assert.equal(session, live)
+        return { title: '在线标题', updatedAt: 999 }
+      },
+    },
+    sessionProjections: {
+      getProjectionsFromCache(header, keys) {
+        assert.deepEqual(keys, ['title', 'sessionListMetadata'])
+        if (header.id !== 'session-cold') return undefined
+        return { values: { title: '冷标题', sessionListMetadata: { lastPromptAt: 222 } } }
+      },
+    },
+  })
+  const entries = await listSessionEntries(ctx)
+  const liveEntry = entries.find((entry) => entry.id === 'session-live')
+  const coldEntry = entries.find((entry) => entry.id === 'session-cold')
+  assert.equal(liveEntry.title, '在线标题')
+  assert.equal(liveEntry.updatedAt, 111, 'live rows use the official list metadata over title event time')
+  assert.equal(liveEntry.live, true)
+  assert.equal(coldEntry.title, '冷标题')
+  assert.equal(coldEntry.updatedAt, 222)
+})
+
+test('listSessionEntries fills missing titles through the batch title reader', async () => {
+  const batchCalls = []
+  const ctx = fakeContext({
+    sessionQuery: {
+      async listSessions() {
+        return [
+          { header: headerFixture({ id: 'session-a' }) },
+          { header: headerFixture({ id: 'session-b', createdAt: 5 }) },
+        ]
+      },
+      async readTitleSnapshots(ids, signal) {
+        batchCalls.push({ ids, signal })
+        return ids.map((id) => ({
+          sessionId: id,
+          status: 'fulfilled',
+          value: { session: { id }, title: { title: '批量-' + id, updatedAt: 42 } },
+        }))
+      },
+      async readTitle() {
+        throw new Error('per-id title read should not run when the batch reader exists')
+      },
+    },
+  })
+  const entries = await listSessionEntries(ctx)
+  assert.deepEqual(
+    entries.map((entry) => entry.title),
+    ['批量-session-a', '批量-session-b'],
+  )
+  assert.deepEqual(
+    entries.map((entry) => entry.updatedAt),
+    [42, 42],
+  )
+  assert.equal(batchCalls.length, 1)
+  assert.deepEqual(batchCalls[0].ids, ['session-a', 'session-b'])
 })
 
 test('listSessionEntries includes an archived session missing from the query corpus', async () => {

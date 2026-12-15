@@ -119,6 +119,38 @@ test('truncates the scan at limit and reports it', async () => {
   assert.equal(report.missing.length, 0)
 })
 
+test('reads selected sessions concurrently but keeps the selected order', async () => {
+  const ids = ['session-a', 'session-b', 'session-c', 'session-d', 'session-e', 'session-f']
+  let active = 0
+  let maxActive = 0
+  const ctx = {
+    get(name) {
+      if (name === 'attachments') return undefined
+      if (name !== 'sessionQuery') return undefined
+      return {
+        async listSessions() {
+          return ids.map((id) => ({ header: { version: 4, id, createdAt: 1000, cwd: '/work/ws' } }))
+        },
+        async readTitleSnapshots(requested) {
+          return requested.map((id) => ({ sessionId: id, status: 'fulfilled', value: { session: { id } } }))
+        },
+        async readSession(id) {
+          active += 1
+          maxActive = Math.max(maxActive, active)
+          await new Promise((resolve) => setTimeout(resolve, id === 'session-a' ? 20 : 1))
+          active -= 1
+          return { session: { version: 4, id, createdAt: 1000, cwd: '/work/ws' }, events: [] }
+        },
+      }
+    },
+  }
+  const report = await reportAttachmentReferences(ctx, {})
+  assert.equal(report.scannedSessions, ids.length)
+  assert.equal(report.missing.length, 0)
+  assert.ok(maxActive > 1, 'the scan overlaps cold-log reads')
+  assert.ok(maxActive <= 4, 'the scan uses a bounded pool')
+})
+
 test('rejects a non-positive limit with a TypeError', async () => {
   const ctx = fakeContext({}, {})
   await assert.rejects(() => reportAttachmentReferences(ctx, { limit: 0 }), TypeError)

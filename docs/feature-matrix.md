@@ -1,6 +1,6 @@
 # Feature matrix
 
-Evidence for dsh-session-kit <code>0.14.3</code>, refreshed 2026-12-05 by
+Evidence for dsh-session-kit <code>0.15.0</code>, refreshed 2026-12-15 by
 reading the code and running the repository test suite. Line numbers point at the source
 as of this check; tests are the authoritative coverage.
 
@@ -39,13 +39,15 @@ as of this check; tests are the authoritative coverage.
 | F19 | 回收站管理：清单列表、按操作恢复、永久清理（单条/全部/按天数） | 稳定 | <code>lib/manage.js</code>, <code>lib/trash.js</code>, <code>index.js</code>, <code>src/client/index.js</code> | <code>test/trash.test.mjs</code>（6）、<code>test/index-trash.test.mjs</code>（6，路由 + 工具 + 503/403）；面板手工回归 | 旧操作目录（无 <code>operation.json</code>）可见但不可恢复，只能 purge 或手工还原；恢复依赖 <code>attachSession</code>，目标工作区不存在时目录还原但不挂回；不清理附件；不恢复子代理血缘 |
 | F20 | 会话迁移到已有或新建工作区（copy-then-trash：新 id + cwd=目标，读回验证后源进回收站；新工作区注册校验/空注册清理） | 稳定（受限：产生新 id） | <code>lib/move.js</code>, <code>index.js</code>, <code>src/client/index.js</code> | <code>test/move.test.mjs</code>（16）、<code>test/index-move.test.mjs</code>（11：路由 + 工具 + 503/403 + 新建参数）；真实 DSH 手工 e2e | 旧 id 失效；正在运行的会话、子代理转录、旧格式会话跳过；子代理转录不复制；附件共享不复制字节；批量非原子，上限 100；新建路径必须已存在、绝对、未注册；全跳过会移除本次空注册 |
 | F23 | 会话压缩为新的 compact（仅主对话）或 compressed（保留全部事件/工具结构，清空流式增量并截断长输出）副本，再把源会话移入回收站 | 稳定（有损、产生新 id，源可恢复） | <code>lib/compress.js</code>, <code>lib/compact.js</code>, <code>lib/compressed.js</code>, <code>index.js</code>, <code>src/client/index.js</code> | <code>test/compress.test.mjs</code>（7）、<code>test/index-compress.test.mjs</code>（11：路由 + 工具 + 503/403）；真实 DSH 手工 e2e | 不原地改写；旧 id 失效；源在回收站可恢复；活动/子代理/旧格式跳过；compact 有损丢弃工具/过程；compressed 有损清空 stream/chunks/deltas 并截断 8 KiB/串、16 KiB/事件；批量非原子，上限 100 |
-| F21 | 附件引用只读检查：扫描最多 300 个会话，报告宿主文件缺失/无法验证的图片与文件引用 | 稳定（只读诊断） | <code>lib/attachment-report.js</code>, <code>index.js</code>, <code>src/client/index.js</code> | <code>test/attachment-report.test.mjs</code>（3）、<code>test/index-attachment-report.test.mjs</code>（5：路由/工具/503/403） | 只查“引用是否可解析”，不枚举孤儿附件（store 无列表/删除 API）；300 会话上限；无 hostPath 的后端记 unverifiable；不删除、不改写、不重打包 |
+| F21 | 附件引用只读检查：扫描最多 300 个会话，报告宿主文件缺失/无法验证的图片与文件引用 | 稳定（只读诊断） | <code>lib/attachment-report.js</code>, <code>index.js</code>, <code>src/client/index.js</code> | <code>test/attachment-report.test.mjs</code>（4）、<code>test/index-attachment-report.test.mjs</code>（5：路由/工具/503/403） | 只查“引用是否可解析”，不枚举孤儿附件（store 无列表/删除 API）；300 会话上限；无 hostPath 的后端记 unverifiable；不删除、不改写、不重打包 |
 | F22 | 整个工作区归档与恢复：归档成员会话 → 写恢复清单 → 只移除工作区注册；恢复重建/复用工作区、attach、只撤销本次归档、恢复置顶 | 稳定（工作区 id 会变化） | <code>lib/workspace-archive.js</code>, <code>index.js</code>, <code>src/client/index.js</code> | <code>test/workspace-archive.test.mjs</code>（6）、<code>test/index-workspace-archive.test.mjs</code>（6：三条路由 + 工具 + 503/403）；真实 registry API e2e；headless 面板归档冒烟 | 归档当前使用中的工作区会让 DSH 离开它，需从其他工作区打开面板恢复；有运行中成员时面板禁用归档；运行中的成员整体回滚；目录缺失保留清单；attach 失败为 partial 可重试；不移动/删除/打包文件；上限 500 条记录 |
 | F17 | HTTP 路由信任栅栏、批量上限、错误映射 | 稳定 | <code>index.js</code> | route-level 测试覆盖 <code>/export</code>、<code>/import</code>（含 NDJSON）、archive/unarchive/delete/migrate/files/session-detail/import-share/workspace-archive/workspace-restore/attachment-report/move/compress 与 403/503/413/400 分支；栅栏拒绝返回 <code>{ok:false,code:'forbidden'}</code> | 批量全失败时按首个错误码映射 404/409/503/500 |
 
 ## Cross-cutting notes
 
-- Test totals: 34 files, 376 tests. Plain <code>node --test</code> runs 367 and
+| F24 | DSH 0.3 兼容与读取性能：0.3.0-rc.2 engines、projection 零 I/O 标题/列表元数据、批量标题、导出索引复用、只读免二次克隆、附件扫描 4 路并发 | 稳定 | <code>package.json</code>, <code>lib/sessions.js</code>, <code>lib/export.js</code>, <code>lib/attachment-report.js</code> | <code>test/sessions.test.mjs</code>、<code>test/export.test.mjs</code>、<code>test/attachment-report.test.mjs</code>；真实 DSH 0.3.0-rc.2 桌面 load/list/detail/export/import/delete 手工冒烟 | 真实后端测试仍需 DSH 仓库 checkout；0.3 内部 API 仍属预稳定；不引入服务端全文搜索 |
+
+- Test totals: 34 files, 382 tests. Plain <code>node --test</code> runs 373 and
   skips 9 guarded cases that need a DSH checkout through <code>tsx</code>. See
   <code>docs/self-assessment.md</code>.
 - Chat UI behavior is not part of the automated suite; treat F2/F16 as manually

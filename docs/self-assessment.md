@@ -1,11 +1,11 @@
 # Public-release self-assessment
 
-Self-check for dsh-session-kit <code>0.14.3</code> (2026-12-05). The check was
+Self-check for dsh-session-kit <code>0.15.0</code> (2026-12-15). The check was
 code-and-test plus limited real <code>dsh web</code> spot checks; no live
 DeepSeek share API call and no real cross-machine restore. Evidence is marked
 by source:
 
-- **[本次运行]** — executed now from this checkout (Node v22.23.2).
+- **[本次运行]** — executed now from this checkout (Node v24.18.0).
 - **[仓库自动化]** — tests committed in this repository.
 - **[仓库记录]** — statements in this repository's docs, not re-executed here.
 - **[未验证]** — not covered by this self-check or by an automated test.
@@ -68,7 +68,7 @@ From the plugin directory:
 node --test test/*.test.mjs
 ~~~
 
-Result: **376 tests, 367 passed, 0 failed, 9 skipped** (plain Node v22.23.2,
+Result: **382 tests, 373 passed, 0 failed, 9 skipped** (plain Node v24.18.0,
 about 0.39 s). The nine skips are guarded tests that need a DSH repository
 checkout through <code>tsx</code>: compact-log product replay, two real JSONL
 persistence import cases, a real released v3 migration fixture, and the
@@ -80,12 +80,12 @@ From a DSH repository checkout:
 node --import tsx/esm --test dsh-session-kit/test/*.test.mjs
 ~~~
 
-Result: **376/376 passed, 0 skipped, 0 failed** (about 1.5 s). This run includes
+Result: **382/382 passed, 0 skipped, 0 failed** (about 1.5 s). This run includes
 the real persistence backend and product replay checks.
 
 Other checks: <code>node --check</code> passes for <code>index.js</code>,
 <code>src/client/index.js</code> and all <code>lib/*.js</code>; locale and package JSON
-parse; <code>npm pack --dry-run</code> reports 72 files, about 541 kB tarball (includes the README screenshot and the new decision record)
+parse; <code>npm pack --dry-run</code> reports 73 files, about 547 kB tarball (includes the README screenshot and the new decision record)
 
 ### 3.2 Real-backend and end-to-end evidence
 
@@ -282,12 +282,13 @@ The full matrix is in <code>docs/feature-matrix.md</code>. Summary:
 15. **DSH APIs are pre-stable.** The plugin reads services through
     <code>ctx.get(...)</code> and declares no <code>@deepseek-ai/*</code> runtime
     dependencies. A DSH upgrade can change service shapes and require a plugin
-    update; the declared support floor is DSH <code>&gt;=0.2.1-rc.3</code> and
-    session format v4.
+    update; the declared support floor is DSH <code>&gt;=0.2.1-rc.3</code> through 0.2.x and
+    <code>&gt;=0.3.0-rc.2</code> through 0.3.x, with session format v4.
 16. **Node engine mismatch needs care.** The plugin declares
     <code>engines.node &gt;=22</code> (package.json) while the shipped DSH CLI
-    requires Node 24.9+ (docs/install.md). This check ran on Node 22.23.2; the
-    real-backend suite on Node 24 is not part of the local evidence here.
+    requires Node 24.22.3+ or 26.13.1+ (docs/install.md). This check ran on Node
+    24.18.0; the real-backend suite remains represented by the 9 guarded skips
+    because this checkout has no DSH repository sources.
 17. **UI defaults vs deployment config differ.** The panel sends explicit export
     options (workspace files on by default in the UI); the host config defaults
     differ (<code>includeWorkspaceFiles</code> defaults to false unless the

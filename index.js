@@ -749,10 +749,9 @@ async function dispatchRequest(ctx, settings, overrides, connection, req, res) {
     if (path === `${ROUTE_PREFIX}/list` && method === 'GET') {
       const helpers = await loadSessions(overrides)
       const includeSubagents = url.searchParams.get('includeSubagents') === '1'
-      const [sessions, workspaces] = await Promise.all([
-        helpers.listSessionEntries(ctx, { includeSubagents }),
-        typeof helpers.listWorkspaceEntries === 'function' ? helpers.listWorkspaceEntries(ctx) : Promise.resolve([]),
-      ])
+      const workspaces =
+        typeof helpers.listWorkspaceEntries === 'function' ? await helpers.listWorkspaceEntries(ctx) : []
+      const sessions = await helpers.listSessionEntries(ctx, { includeSubagents, workspaces })
       sendJson(res, 200, { ok: true, sessions, workspaces })
       return
     }

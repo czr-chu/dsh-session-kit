@@ -1,6 +1,6 @@
 # Roadmap
 
-Shipped through 0.14.3:
+Shipped through 0.15.0:
 
 - session/workspace browsing, search, sorting, progressive per-group rendering,
   archived badges and selection;
@@ -26,6 +26,8 @@ Shipped through 0.14.3:
 - official DSH session-activity admission for delete/move/compress, so resident
   but idle sessions are operable while running turns, jobs and subagents still
   block;
+- DSH 0.3 session-projection/list-metadata adoption, batch title reads, and
+  lower-copy/bounded-concurrency read paths;
 - one agent tool (`session_kit`) covering the same operations;
 - public-release documentation, security policy, CI and issue templates;
 - standard-schema `Config` validation, bundle icon and localized detail documents;
