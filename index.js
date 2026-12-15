@@ -595,13 +595,26 @@ function registerRoutes(ctx, settings, overrides) {
     const webServer = webCtx.get('webServer')
     const connection = webCtx.get('connection')
     if (webServer === undefined || connection === undefined) return
+    const legacyFence = typeof connection.requestRejection === 'function'
     webCtx.effect(
       () =>
         webServer.register({
           kind: 'prefix',
           path: ROUTE_PREFIX,
-          handler: (req, res) => {
-            dispatchRequest(ctx, settings, overrides, connection, req, res).catch((error) => {
+          // DSH 0.3 authenticates routes through webServer (`required` by
+          // default) and hands the admitted Peer to the handler. Older DSH
+          // installations rely on the Connection requestRejection fence below.
+          ...(legacyFence ? {} : { auth: 'required' }),
+          handler: (req, res, peer) => {
+            if (!legacyFence && (peer === undefined || peer === null)) {
+              sendJson(res, 503, {
+                ok: false,
+                code: 'unavailable',
+                message: '未认证：请求没有通过 DSH 的连接准入',
+              })
+              return
+            }
+            dispatchRequest(ctx, settings, overrides, legacyFence ? connection : undefined, req, res).catch((error) => {
               // `dispatchRequest` already answers every expected failure; this is
               // the last resort so a rejection never leaves a socket hanging.
               try {
@@ -627,7 +640,7 @@ function registerRoutes(ctx, settings, overrides) {
  * @param {import('node:http').ServerResponse} res - response.
  */
 async function dispatchRequest(ctx, settings, overrides, connection, req, res) {
-  const rejection = connection.requestRejection(req)
+  const rejection = typeof connection?.requestRejection === 'function' ? connection.requestRejection(req) : undefined
   if (rejection !== undefined) {
     // Answer the trust fence with the same JSON envelope as every other failure
     // so clients can branch on `code`; 401 means "not authenticated", any other

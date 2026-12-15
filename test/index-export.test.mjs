@@ -98,7 +98,7 @@ function createHarness(options = {}) {
       return () => {}
     },
   }
-  const connection = {
+  const connection = options.connection ?? {
     requestRejection() {
       return state.rejection
     },
@@ -133,9 +133,9 @@ function createHarness(options = {}) {
   apply(ctx, options.config ?? {}, { modules })
   return {
     state,
-    async call(req) {
+    async call(req, peer) {
       const res = makeResponse()
-      state.route.handler(req, res)
+      state.route.handler(req, res, peer)
       await res.done
       return res
     },
@@ -224,6 +224,24 @@ test('/export falls back to the configured mode and rejects a missing scope', as
   const missing = await harness.call(jsonRequest('/session-kit/export', {}))
   assert.equal(missing.statusCode, 400)
   assert.equal(jsonBody(missing).code, 'missing-sessions')
+})
+
+test('/export uses the DSH 0.3 webServer auth and admitted Peer', async () => {
+  const harness = createHarness({
+    connection: {
+      admit() {
+        throw new Error('the plugin must not re-admit an already admitted route request')
+      },
+    },
+  })
+  assert.equal(harness.state.route.auth, 'required')
+
+  const noPeer = await harness.call(jsonRequest('/session-kit/export', { sessionIds: ['s1'] }))
+  assert.equal(noPeer.statusCode, 503)
+  assert.equal(jsonBody(noPeer).code, 'unavailable')
+
+  const admitted = await harness.call(jsonRequest('/session-kit/export', { sessionIds: ['s1'] }), { id: 'peer' })
+  assert.equal(admitted.statusCode, 200)
 })
 
 test('/export answers 503 without the export module and 403 behind the fence', async () => {

@@ -5,9 +5,10 @@ that manages, exports and re-imports conversations.
 
 ## Host half
 
-`index.js` registers /session-kit routes on the composed WebServer, fenced by
-the Connection trust check exactly like the shipped open-in-app plugin, plus a
-`session_kit` agent tool. It owns no storage of its own.
+`index.js` registers /session-kit routes on the composed WebServer plus a
+`session_kit` agent tool. On DSH 0.3 the route declares `auth: 'required'` and
+receives the admitted Peer from WebServer; on older DSH it keeps the Connection
+`requestRejection` fence. The plugin does not re-admit or own storage.
 
 | Surface | Routes |
 | --- | --- |

@@ -4,6 +4,19 @@ All notable changes to this plugin are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.15.1] - 2026-12-15
+
+### Fixed
+
+- **DSH 0.3 route admission.** `Connection.requestRejection` was removed in
+  DSH 0.2.2-rc.2, so the 0.15.0 panel and trash requests failed with
+  `connection.requestRejection is not a function` before reaching plugin code.
+  Routes now use the DSH WebServer's `auth: 'required'` admission and the
+  admitted Peer on 0.3/0.2.2+; the legacy `requestRejection` fence remains for
+  older 0.2.x installations. See
+  [decisions/0013](docs/decisions/0013-dsh-0.3-route-admission.md).
+- Added a route-level regression test for the modern `{admit}` connection shape.
+
 ## [0.15.0] - 2026-12-15
 
 ### Added
