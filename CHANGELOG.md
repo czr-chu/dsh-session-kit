@@ -4,6 +4,87 @@ All notable changes to this plugin are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.16.0] - 2026-12-24
+
+### Added
+
+- **DSH 0.4.0-alpha.1 support.** `engines.dsh` and the `@deepseek-ai/dsh` peer
+  range accept `>=0.4.0-alpha.1 <0.5.0-0` in addition to 0.2.x/0.3.x. The
+  bundle loads on the running DSH 0.4 desktop profile instead of being refused
+  as incompatible.
+- **Workspace environments.** All workspace path reads go through the official
+  `workspaceRegistry.environments.mainDirectory(workspace.defaultEnvironmentId)`
+  API; file derivation and deletion validation use every directory resource of
+  the environment a session follows, and fall back to the workspace default
+  environment. Legacy 0.2/0.3 `workspace.path` remains a fallback.
+- **Official workspace archive primitives.** Whole-workspace archive uses
+  `archiveAllSessions(workspaceId)` when available and still removes only the
+  workspace registration through `registry.delete`. Archive records v2 include
+  the environment resource list; restore replays them with `setResources`.
+- **Workspace membership regroup move.** `move` accepts `regroup: true` (and the
+  move dialog has a checkbox): it uses the official `detachSession` /
+  `attachSession` pair, keeps the session id, copies no log and writes no trash,
+  with best-effort rollback to the source workspace on failure. The existing
+  copy-then-trash relocation remains the default.
+- **Environment-aware file trees.** Exports, related-file derivation and
+  deletion validation follow the session's last `environment/change` (falling
+  back to its workspace default), so a regrouped session does not silently use
+  the target workspace's directory. Extra environment directories are reported
+  as not included in file exports.
+- **Official deletion reservations.** Both delete modes check
+  `SessionPersistence.capabilities().delete` and acquire `reserveDeletion(id)`
+  before touching files; permanent delete reserves every target and uses the
+  reservation's `delete()`. A writer-held session returns `active` before
+  anything changes. For reversible trash, cold targets (including cold subagent
+  children) are reserved while resident-but-idle sessions (which keep DSH's own
+  write handle, decision 0011) use the manual move fallback; permanent delete
+  asks for a restart. Backends without delete support keep the filesystem
+  fallback.
+- Trash manifests record each session's workspace id; restore re-attaches by
+  that id (falling back to the old path lookup only for old manifests). The
+  delete file whitelist follows all environment directories.
+- Client import targeting now uses only public workspace state; it no longer
+  depends on the private `uiWorkspace.selection` field.
+- The Session manager merges the official public session content search
+  (`ctx.sessions.search`) into its own title/id/cwd filter.
+
+### Fixed
+
+- Imported and copied sessions retarget `environment/change` to the target
+  workspace's default environment, so a copy no longer keeps a stale/foreign
+  environment id. Compress keeps the source environment; compact continues to
+  drop host-only events.
+- `test/compact.test.mjs` no longer includes an `undefined` field that the DSH
+  0.4 lossless-log validator rejects.
+- Workspace archive rollback restores pins dropped by archiving; restore attaches
+  in reverse so the archived session order is preserved; failed attach reasons
+  are reported. Legacy trash manifests now resolve the session cwd instead of
+  the DSH session-storage `originalDir`.
+- Archiving a workspace is refused before any change when a session outside it
+  still follows the workspace's default environment (for example after a
+  `regroup` move): DSH deletes that environment with the registration and the
+  outside session would silently lose its directories. Unreadable logs are
+  reported as warnings.
+- Cordis 0.4 only exposes injected services: the export environment lookup goes
+  through `helpers.servicesOf(ctx)` instead of reading a context property.
+
+### Notes
+
+- DSH 0.4 never replaces a session's recorded environment. Existing sessions
+  restored by workspace archive keep their old `environment/change` id and may
+  not gain the restored environment's extra folders; new sessions do. This is
+  surfaced in the restore result.
+- Workspace backup still packs the workspace's main directory only; when a DSH
+  0.4 environment has additional folders the backup reports that they were not
+  included. A follow-up schema can address multi-root file backup.
+- Official session-log export, chat import, compaction, attachment APIs and
+  sidebar content search were audited. They do not replace the plugin's
+  multi-session ZIP, compact/compressed copy, workspace backup, attachment
+  report, or management/deletion features; the plugin now delegates archive,
+  workspace deletion, environment reads, permanent deletion and grouping moves
+  where the framework owns the primitive.
+- Test suite: 411 tests (402 pass, 9 guarded real-backend skips).
+
 ## [0.15.1] - 2026-12-15
 
 ### Fixed

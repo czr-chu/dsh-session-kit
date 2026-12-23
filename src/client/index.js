@@ -122,7 +122,7 @@ const zh = {
   'panel.loadFailed': '会话列表加载失败',
   'panel.retry': '重试',
   'panel.refresh': '刷新',
-  'panel.search': '搜索标题、会话 id 或目录',
+  'panel.search': '搜索标题、会话 id、目录或对话内容',
   'panel.selectAll': '全选',
   'panel.selectNone': '取消全选',
   'panel.selectedCount': '已选 {selected} / 共 {total}',
@@ -240,6 +240,17 @@ const zh = {
   'panel.moveBody':
     '把 {count} 个会话复制到目标工作区（生成新会话 id），读回验证后把源会话移入回收站。正在运行的会话、子代理转录和旧格式会话会被跳过。',
   'panel.moveTargetLabel': '目标工作区',
+  'panel.moveBodyRegroup': '只把 {count} 个会话的工作区归属改到目标工作区（保留原会话 id）；不复制日志、不移入回收站。',
+  'panel.moveRegroupLabel': '仅更改工作区归属（保留会话 id）',
+  'panel.moveRegroupHint':
+    '使用 DSH 官方 detachSession/attachSession；不复制日志、不移入回收站，也不改变会话的 cwd、已记录的 environment/change 或工作目录。',
+  'panel.moveRegroupSourceSummary': '源会话 {count} 个；只调整工作区归属，源会话与日志保持原位。',
+  'panel.moveRegroupNote': '归属迁移是非原子的两步操作；失败时会尽力恢复到原工作区。',
+  'panel.moveRegroupConfirmBody':
+    '将把 {count} 个会话的工作区归属改到目标工作区；保留会话 id，不复制日志、不移入回收站。',
+  'panel.moveRegroupAcknowledge': '我已理解：只调整工作区归属，不复制或删除日志，也不改变工作目录。',
+  'panel.moveRegrouped': '会话 {id} 已加入目标工作区（保留 id，仅调整归属）',
+  'panel.moveRegroupedUnchanged': '会话 {id} 已在目标工作区',
   'panel.moveTargetPlaceholder': '选择目标工作区',
   'panel.moveNoWorkspaces': '当前没有可选择的工作区。',
   'panel.moveConfirm': '确认迁移',
@@ -504,7 +515,7 @@ const en = {
   'panel.loadFailed': 'Could not load sessions',
   'panel.retry': 'Retry',
   'panel.refresh': 'Refresh',
-  'panel.search': 'Search title, session id, or directory',
+  'panel.search': 'Search title, session id, directory or conversation content',
   'panel.selectAll': 'Select all',
   'panel.selectNone': 'Select none',
   'panel.selectedCount': '{selected} selected of {total}',
@@ -628,6 +639,20 @@ const en = {
   'panel.moveBody':
     'Copy {count} session(s) into the target workspace under new ids, verify each copy, then move the sources to the trash. Live sessions, subagent transcripts and older-format logs are skipped.',
   'panel.moveTargetLabel': 'Destination workspace',
+  'panel.moveBodyRegroup':
+    'Change the workspace membership of {count} session(s) (keep the original ids); no log copy and no trash move.',
+  'panel.moveRegroupLabel': 'Change workspace membership only (keep session id)',
+  'panel.moveRegroupHint':
+    'Uses the official DSH detachSession/attachSession; it does not copy/trash logs and does not change the session cwd, recorded environment/change, or working directory.',
+  'panel.moveRegroupSourceSummary': '{count} source session(s); only workspace membership changes, logs stay in place.',
+  'panel.moveRegroupNote':
+    'Membership move is a non-atomic two-write operation; the plugin tries to restore the source membership on failure.',
+  'panel.moveRegroupConfirmBody':
+    'Change {count} session(s) to the target workspace; session ids are kept, no logs are copied or moved to trash.',
+  'panel.moveRegroupAcknowledge':
+    'I understand: only workspace membership changes; no log is copied/deleted and the working directory stays unchanged.',
+  'panel.moveRegrouped': 'Session {id} joined the target workspace (id kept; membership only)',
+  'panel.moveRegroupedUnchanged': 'Session {id} is already in the target workspace',
   'panel.moveTargetPlaceholder': 'Choose a destination workspace',
   'panel.moveNoWorkspaces': 'No workspaces are available.',
   'panel.moveConfirm': 'Move',
@@ -1270,7 +1295,7 @@ function compareSessions(left, right, sortBy) {
 }
 
 /** Group sessions by workspace for rendering; empty groups are dropped. */
-function buildGroups(catalog, query, statusFilter, tr, sortBy = 'recent') {
+function buildGroups(catalog, query, statusFilter, tr, sortBy = 'recent', contentMatches = new Set()) {
   const needle = query.trim().toLowerCase()
   const groups = []
   const byKey = new Map()
@@ -1315,7 +1340,7 @@ function buildGroups(catalog, query, statusFilter, tr, sortBy = 'recent') {
       }
     }
     if (!matchesStatus(session, statusFilter)) continue
-    if (!matchesQuery(session, needle)) continue
+    if (!matchesQuery(session, needle) && !contentMatches.has(session.id)) continue
     group.sessions.push(session)
   }
   return groups
@@ -1626,6 +1651,7 @@ function SessionKitPanel(props) {
   const [phase, setPhase] = React.useState('loading')
   const [loadError, setLoadError] = React.useState('')
   const [query, setQuery] = React.useState('')
+  const [contentMatches, setContentMatches] = React.useState(() => new Set())
   const [selected, setSelected] = React.useState(() => new Set())
   const [mode, setMode] = React.useState('compact')
   const [includeAttachments, setIncludeAttachments] = React.useState(true)
@@ -1645,6 +1671,7 @@ function SessionKitPanel(props) {
   const [moveNewPath, setMoveNewPath] = React.useState('')
   const [moveNewTitle, setMoveNewTitle] = React.useState('')
   const [moveUnderstood, setMoveUnderstood] = React.useState(false)
+  const [moveRegroup, setMoveRegroup] = React.useState(false)
   const [compressRequest, setCompressRequest] = React.useState(null)
   const [compressMode, setCompressMode] = React.useState('compressed')
   const [compressUnderstood, setCompressUnderstood] = React.useState(false)
@@ -1983,6 +2010,34 @@ function SessionKitPanel(props) {
     setGroupLimit(GROUP_PAGE_SIZE)
   }, [query, statusFilter, sortBy])
 
+  // The sidebar already owns the official content index; reuse its public
+  // search instead of maintaining a second full-text implementation.
+  React.useEffect(() => {
+    const needle = query.trim()
+    if (needle === '' || typeof props.searchSessions !== 'function') {
+      setContentMatches(new Set())
+      return
+    }
+    const controller = new AbortController()
+    const timer = window.setTimeout(async () => {
+      try {
+        const result = await props.searchSessions(needle, controller.signal)
+        if (controller.signal.aborted) return
+        const items =
+          result !== null && result !== undefined && result.ok === true && Array.isArray(result.value?.items)
+            ? result.value.items
+            : []
+        setContentMatches(new Set(items.map((item) => item?.sessionId).filter((id) => typeof id === 'string')))
+      } catch {
+        if (!controller.signal.aborted) setContentMatches(new Set())
+      }
+    }, 250)
+    return () => {
+      window.clearTimeout(timer)
+      controller.abort()
+    }
+  }, [query])
+
   React.useEffect(() => {
     void reloadTrash()
     void reloadWorkspaceArchives()
@@ -1990,8 +2045,8 @@ function SessionKitPanel(props) {
   }, [])
 
   const groups = React.useMemo(
-    () => buildGroups(catalog, query, statusFilter, tr, sortBy),
-    [catalog, query, statusFilter, sortBy, props.t],
+    () => buildGroups(catalog, query, statusFilter, tr, sortBy, contentMatches),
+    [catalog, query, statusFilter, sortBy, props.t, contentMatches],
   )
   const allVisible = React.useMemo(() => visibleIds(groups), [groups])
   const counts = React.useMemo(() => statusCounts(catalog), [catalog])
@@ -2829,6 +2884,7 @@ function SessionKitPanel(props) {
     setMoveNewPath('')
     setMoveNewTitle('')
     setMoveUnderstood(false)
+    setMoveRegroup(false)
     setMoveRequest({ stage: 'configure', sessionIds: [...sessionIds], items })
   }
 
@@ -2892,6 +2948,14 @@ function SessionKitPanel(props) {
       setSelected(new Set())
       const lines = []
       for (const entry of moved) {
+        if (entry.regrouped === true) {
+          lines.push(
+            tr(entry.unchanged === true ? 'panel.moveRegroupedUnchanged' : 'panel.moveRegrouped', {
+              id: String(entry.sessionId ?? ''),
+            }),
+          )
+          continue
+        }
         lines.push(
           tr(entry.sourceTrashed === true ? 'panel.moveSourceTrashed' : 'panel.moveSourceKept', {
             source: String(entry.sourceId ?? ''),
@@ -4563,7 +4627,9 @@ function SessionKitPanel(props) {
         ? confirmDialogNode({
             tr,
             title: tr('panel.moveTitle'),
-            body: tr('panel.moveBody', { count: moveRequest.sessionIds.length }),
+            body: tr(moveRegroup ? 'panel.moveBodyRegroup' : 'panel.moveBody', {
+              count: moveRequest.sessionIds.length,
+            }),
             items: moveRequest.items,
             control: h(
               'div',
@@ -4671,10 +4737,27 @@ function SessionKitPanel(props) {
                       : null,
                   ),
               h('p', { className: styles.modeHint }, tr('panel.moveTargetSummary', { target: moveTargetLabel })),
+              h(
+                'label',
+                { className: styles.checkRow },
+                h('input', {
+                  type: 'checkbox',
+                  checked: moveRegroup,
+                  disabled: busy !== '',
+                  onChange: (event) => {
+                    setMoveRegroup(event.target.checked)
+                    setMoveUnderstood(false)
+                  },
+                }),
+                h('span', { className: styles.checkText }, tr('panel.moveRegroupLabel')),
+              ),
+              h('p', { className: styles.modeHint }, tr('panel.moveRegroupHint')),
             ),
             details: linesNode([
-              tr('panel.moveSourceSummary', { count: moveRequest.sessionIds.length }),
-              tr('panel.moveNote'),
+              tr(moveRegroup ? 'panel.moveRegroupSourceSummary' : 'panel.moveSourceSummary', {
+                count: moveRequest.sessionIds.length,
+              }),
+              tr(moveRegroup ? 'panel.moveRegroupNote' : 'panel.moveNote'),
             ]),
             note: '',
             confirmRole: 'primary',
@@ -4691,7 +4774,9 @@ function SessionKitPanel(props) {
         : confirmDialogNode({
             tr,
             title: tr('panel.moveConfirmTitle'),
-            body: tr('panel.moveConfirmBody', { count: moveRequest.sessionIds.length }),
+            body: tr(moveRegroup ? 'panel.moveRegroupConfirmBody' : 'panel.moveConfirmBody', {
+              count: moveRequest.sessionIds.length,
+            }),
             items: moveRequest.items,
             control: h(
               'div',
@@ -4719,10 +4804,12 @@ function SessionKitPanel(props) {
             confirmDisabled: !moveUnderstood,
             onCancel: () => setMoveRequest(null),
             onConfirm: () => {
-              const target =
-                moveTargetKind === 'new'
+              const target = {
+                ...(moveTargetKind === 'new'
                   ? { kind: 'new', path: moveNewPath.trim(), title: moveNewTitle.trim() }
-                  : { kind: 'existing', workspaceId: moveTarget }
+                  : { kind: 'existing', workspaceId: moveTarget }),
+                ...(moveRegroup ? { regroup: true } : {}),
+              }
               void runMove(moveRequest.sessionIds, target)
             },
           })
@@ -5293,6 +5380,7 @@ async function migrateSelection(sessionIds) {
  */
 async function moveToWorkspace(target, sessionIds) {
   const requestBody = { sessionIds, confirm: true }
+  if (target.regroup === true) requestBody.regroup = true
   if (target.kind === 'new') {
     requestBody.newWorkspacePath = target.path
     if (typeof target.title === 'string' && target.title.trim() !== '')
@@ -5341,23 +5429,18 @@ async function refreshSessionList(ctx) {
   }
 }
 
-/** Working directory and workspace the Host should attach an import to. */
+/**
+ * Default working directory and workspace for an import.
+ *
+ * DSH 0.4 keeps the current selection behind a private UiWorkspace field, so
+ * this plugin uses only the public Workspace list. The import dialog's
+ * explicit workspace choice is passed separately and always wins; this is only
+ * the fallback when the caller did not choose one.
+ */
 function importTargetOf(ctx) {
   try {
-    const uiWorkspace = ctx.get('uiWorkspace')
-    const selection = uiWorkspace !== undefined ? (uiWorkspace.selection?.getSnapshot?.() ?? {}) : {}
-    const currentId = typeof selection.sessionId === 'string' ? selection.sessionId : undefined
-    const sessions = ctx.get('sessions')?.list?.getSnapshot?.()
     const workspaceList = ctx.get('workspaces')?.list?.getSnapshot?.()
     const items = Array.isArray(workspaceList?.items) ? workspaceList.items : []
-    if (currentId !== undefined) {
-      const cwd = sessions?.byId?.[currentId]?.cwd
-      const owner = items.find((item) => Array.isArray(item.sessionIds) && item.sessionIds.includes(currentId))
-      return {
-        ...(typeof cwd === 'string' && cwd !== '' ? { cwd } : owner?.path !== undefined ? { cwd: owner.path } : {}),
-        ...(owner?.workspaceId !== undefined ? { workspaceId: owner.workspaceId } : {}),
-      }
-    }
     const first = items.find((item) => typeof item.path === 'string' && item.path !== '')
     return first === undefined ? {} : { cwd: first.path, workspaceId: first.workspaceId }
   } catch {
@@ -5392,6 +5475,13 @@ function apply(ctx) {
           locale: NS,
           inject: () => ({
             loadCatalog: () => loadCatalog(),
+            searchSessions: (query, signal) => {
+              try {
+                return ctx.get('sessions')?.search?.(query, signal) ?? Promise.resolve(null)
+              } catch {
+                return Promise.resolve(null)
+              }
+            },
             exportSelection: (request) => exportSelection(request),
             exportWorkspace: (request) => exportWorkspace(request),
             importSelection: (file, hints) => importSelection(file, hints),

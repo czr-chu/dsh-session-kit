@@ -7,9 +7,9 @@ on-disk format by hand.
 
 ## What you can do
 
-- Use **Workspace backup** to pack one or several projects' sessions and whole file trees (one ZIP per workspace), and restore each through **Import → Archive → Target workspace**.
-- Use **Workspace archive** to put a whole project away: archive its sessions, write a restore record, then remove only the workspace registration; the directory, logs and files stay in place and the workspace can be restored later from another workspace. The tools column is split into five tabs, and running sessions disable archive, delete and move.
-- Browse sessions grouped by workspace, search titles/ids/cwds, sort by recent /
+- Use **Workspace backup** to pack one or several projects' sessions and the workspace main directory tree (one ZIP per workspace; DSH 0.4 extra environment folders are reported as not included), and restore each through **Import → Archive → Target workspace**.
+- Use **Workspace archive** to put a whole project away: archive its sessions with DSH 0.4 `archiveAllSessions`, record the environment resources, then remove only the workspace registration; the directory, logs and files stay in place and the workspace can be restored later from another workspace. The tools column is split into five tabs, and running sessions disable archive, delete and move.
+- Browse sessions grouped by workspace, search titles/ids/cwds plus official content search, sort by recent /
   created / title / directory, filter active or archived; long groups expand 25
   rows at a time and the selection bar reports ids hidden by the filter. Open a
   row for storage size, format status, archived state and the derived related-file
@@ -30,7 +30,7 @@ on-disk format by hand.
 - Archive/unarchive, delete to `$DSH_HOME/session-kit-trash`, restore or
   permanently purge a trash operation from the Trash card, or explicitly erase
   permanently after a separate confirmation.
-- Move selected sessions into another workspace (existing or newly registered
+- Move selected sessions into another workspace (existing or newly registered; choose the official membership-only regroup or the copy-to-new-id relocation)
   at an absolute existing directory): the copy is written under a new id,
   verified, attached there, and the source is moved to the trash so the move
   stays reversible. A new workspace registration is removed again if every
@@ -63,7 +63,7 @@ on-disk format by hand.
 ## Install
 
 ```sh
-dsh plugin --profile web add github:czr-chu/dsh-session-kit#v0.15.1
+dsh plugin --profile web add github:czr-chu/dsh-session-kit#v0.16.0
 ```
 
 Restart `dsh web` after installing or upgrading. The plugin has no

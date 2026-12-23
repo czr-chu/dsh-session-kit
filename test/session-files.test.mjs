@@ -344,3 +344,60 @@ test('deriveSessionFilePlan falls back to the session cwd and tolerates misses',
   assert.equal(emptyPlan.totalBytes, 0)
   assert.match(emptyPlan.warnings[0], /尽力推导/u)
 })
+
+test('DSH 0.4 file plan follows the environment recorded by a regrouped session', async (t) => {
+  const rootA = tempDir(t, 'env-a')
+  const rootB = tempDir(t, 'env-b')
+  const extraB = tempDir(t, 'env-b-extra')
+  const deliverable = writeFile(extraB, 'report.txt')
+  const outside = writeFile(tempDir(t, 'env-outside'), 'outside.txt')
+  const sessions = new Map()
+  sessions.set('session-main', {
+    snapshot: snapshotOf('session-main', { cwd: rootA }),
+    events: [
+      { type: 'environment/change', data: { id: 'env-b' } },
+      {
+        type: 'deliverables/presented',
+        data: { files: [{ path: deliverable }, { path: outside }] },
+      },
+    ],
+  })
+  const registry = {
+    async list() {
+      return [
+        {
+          id: 'ws-b',
+          defaultEnvironmentId: 'env-a',
+          sessionIds: ['session-main'],
+        },
+      ]
+    },
+    environments: {
+      get(id) {
+        if (id === 'env-b') {
+          return {
+            resources: [
+              { kind: 'dir', path: rootB },
+              { kind: 'dir', path: extraB },
+            ],
+          }
+        }
+        if (id === 'env-a') return { resources: [{ kind: 'dir', path: rootA }] }
+        return undefined
+      },
+    },
+  }
+  const plan = await deriveSessionFilePlan(
+    fakeContext({ sessionPersistence: persistenceMock(sessions), workspaceRegistry: registry }),
+    ['session-main'],
+  )
+  assert.deepEqual(
+    plan.files.map((file) => file.path),
+    [deliverable],
+  )
+  assert.equal(plan.files[0].root, extraB, 'the file root comes from the followed environment')
+  assert.equal(
+    plan.skipped.some((entry) => entry.path === outside && entry.reason === 'outside-workspace'),
+    true,
+  )
+})

@@ -32,3 +32,4 @@ Template: [change-documentation.md §3](../change-documentation.md#3-decision-re
 | 0011 | [“live”不等于活动：危险操作改用 DSH 活动瀑布](0011-live-is-not-active.md) | 已采纳 | `lib/activity.js`, `lib/manage.js`, `lib/move.js`, `lib/compress.js`, `src/client/guards.js`, `src/client/index.js` |
 | 0012 | [DSH 0.3 适配与列表/读取性能优化](0012-dsh-0.3-adaptation-and-performance.md) | 已采纳 | `package.json`, `lib/sessions.js`, `lib/export.js`, `lib/attachment-report.js`, tests |
 | 0013 | [DSH 0.3 WebServer 准入取代 Connection.requestRejection](0013-dsh-0.3-route-admission.md) | 已采纳 | `index.js`, `test/index-export.test.mjs`, `docs/architecture.md` |
+| 0014 | [DSH 0.4 工作区环境与官方能力委派](0014-dsh-0.4-workspaces-and-official-apis.md) | 已采纳 | `package.json`, `lib/*.js`, `index.js`, `src/client/index.js`, tests, docs |

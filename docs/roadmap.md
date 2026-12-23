@@ -1,6 +1,6 @@
 # Roadmap
 
-Shipped through 0.15.1:
+Shipped through 0.16.0:
 
 - session/workspace browsing, search, sorting, progressive per-group rendering,
   archived badges and selection;
@@ -28,6 +28,10 @@ Shipped through 0.15.1:
   block;
 - DSH 0.3 session-projection/list-metadata adoption, batch title reads, and
   lower-copy/bounded-concurrency read paths;
+- DSH 0.4 workspace-environment adoption, official archiveAllSessions /
+  delete / deletion-reservation delegation, grouping-move mode, environment
+  resource restoration, and workspace-id trash manifests;
+
 - one agent tool (`session_kit`) covering the same operations;
 - public-release documentation, security policy, CI and issue templates;
 - standard-schema `Config` validation, bundle icon and localized detail documents;

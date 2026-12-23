@@ -47,14 +47,15 @@ module stay outside that seam: `lib/workspace-backup.js` imports
 ```text
 index.js                 routes + agent tool + config
 lib/sessions.js          DSH service seam: list/read/title/mint/attach/write
+lib/workspace-model.js    DSH 0.3/0.4 workspace directory/environment compatibility
 lib/compact.js           conversation-only ("compact") log synthesis
 lib/workspace-files.js   touched-file derivation + safe workspace tree walk
 lib/export.js            multi-session ZIP: manifest, session folders, attachments, workspaces
-lib/workspace-backup.js  one workspace: all sessions + one file tree, manifest.backup
+lib/workspace-backup.js  one workspace: all sessions + main-directory file tree, manifest.backup
 lib/import.js            archive preflight, new-session creation, workspace restore
 lib/activity.js          live-vs-running activity via the workspace/session-activity waterfall
 lib/manage.js            archive/unarchive, delete-to-trash with lineage and registry cleanup
-lib/move.js              copy a session into an existing/new workspace, verify, then trash the source
+lib/move.js              copy-then-trash relocation, or official detach/attach membership regroup
 lib/compress.js          compact/compressed replacement copy, verify, then trash the source
 lib/trash.js             trash operation manifest inventory, restore and permanent purge
 lib/format.js            canonical session JSONL + attachment ref helpers
@@ -109,9 +110,13 @@ card and `session_kit action=export_workspace` resolve workspace ids through
 `ctx.workspaceRegistry`, take every session the registry lists for each
 (filtering missing ids), and call `buildArchive` with
 `includeWorkspaceFiles: true` and
-`backup: { kind: 'workspace', workspaceId, title, path }`. The collector is
-pinned to that workspace root, so each archive contains one
-`workspaces/<key>/` tree, not one tree per session.
+`backup: { kind: 'workspace', workspaceId, title, path, environmentId?, resources? }`.
+The path is the default environment's main directory
+(`workspaceRegistry.environments.mainDirectory(workspace.defaultEnvironmentId)`).
+The collector is pinned to that root, so each archive contains one
+`workspaces/<key>/` tree, not one tree per session. DSH 0.4 environments may
+have additional directories; the backup warns that those directories are not
+included while workspace archive records and restores the full resource list.
 
 One request produces one ZIP. The panel supports a multi-select of workspaces and
 calls the route once per selected workspace, downloading each ZIP separately; the
@@ -121,10 +126,15 @@ route `POST /session-kit/export-workspace` itself stays single-workspace and
 streams the ZIP with `x-session-kit-workspace*` headers. See
 [decisions/0004](decisions/0004-multi-workspace-backup.md).
 
-Restore uses the normal import path with a selected target workspace: the ZIP's
-workspace tree is unpacked into the target cwd, sessions are created there, and
-`attachToWorkspace` joins them to that workspace. A target workspace must exist
-first; existing files are skipped, and archived/pinned state is not restored.
+Restore uses the normal import path with a selected target workspace: when no
+explicit cwd is supplied, the target workspace's main directory is used; the
+ZIP's workspace tree is unpacked there, sessions are created there, and
+`attachToWorkspace` joins them to that workspace. Imported logs have every
+`environment/change` retargeted to the target workspace's default environment
+(or left unchanged with a warning only when no target workspace can be
+resolved), so the new sessions do not inherit another install's environment id.
+A target workspace must exist first; existing files are skipped, and
+archived/pinned state is not restored.
 
 ## Export model
 
@@ -187,14 +197,18 @@ cold logs with a bounded four-way pool while preserving selected order.
 
 Archive state is the registry-global set (`workspaceRegistry.archiveSession` /
 `unarchiveSession`); the panel lists archived sessions with an `archived` flag
-instead of hiding them. Deleting a session never erases bytes: the session
+instead of hiding them. Recoverable delete never erases bytes: the session
 directory and its subagent descendants are moved to
 `<DSH_HOME>/session-kit-trash/<timestamp>/` after strict location validation
 (jsonl backend, directory name equals the encoded session id, canonical project
 directory, real non-symlink directory). User-visible fork/seeded children are
 not part of the lineage closure and survive. Workspace membership, pins and the
 archive flag are cleaned afterwards; cleanup failures are logged, not reported
-as a failed delete.
+as a failed delete. DSH 0.4's official `SessionPersistence.reserveDeletion` /
+`delete()` is used for the permanent mode (after `capabilities().delete`), with
+the reservations acquired before any selected file is erased; the recoverable
+trash branch keeps the rename-based move because the official deletion API is
+permanent and would reject a still-live idle Session.
 
 Every delete also writes `operation.json` in the operation directory **before**
 the first move: kind/version, `createdAt`, root session, one entry per moved
@@ -221,46 +235,49 @@ API), and subagent transcripts are never imported.
 
 ## Workspace move model
 
-DSH derives workspace membership from the session header's `cwd`
-(`WorkspaceEntity.attachSession` requires that realpath), so a session cannot be
-re-labelled into another workspace in place. `POST /session-kit/move` (tool
-action `move`) therefore performs a **copy-then-trash** move per session
-(`lib/move.js`): preflight the source (skip sessions with running work,
-subagent transcripts and older-format logs before any write; a resident but
-idle Session is not skipped), copy it as a new session
-with `cwd` = destination workspace path, read the copy back through
-`sessionQuery.readSession`, attach it to the destination, replay
-archived/pinned state best-effort, and only then move the source directory into
-the trash (the same `deleteSession` path and `operation.json` manifest as a
-normal delete). A copy that cannot be read back leaves the source untouched; a
-failed trash move keeps the copy and reports `sourceTrashed: false`. The batch
-is per-session tolerant (100-session cap) and requires `confirm: true`.
-Consequences: the moved session has a new id (old links stop working; restoring
-the trash brings the old id back), event payloads are copied verbatim,
-subagent transcripts are not copied (they travel with the source into the
-trash), and attachment bytes stay shared through the content-addressed store.
-See [decisions/0003](decisions/0003-workspace-move.md).
+DSH 0.4 no longer derives workspace membership from the Session header's `cwd`;
+`Workspace.attachSession` accepts any existing unowned Session, and moving between
+workspaces is officially the two-write pair `detachSession` → `attachSession`.
+The plugin keeps its default **copy-then-trash** relocation mode
+(`POST /session-kit/move`, `lib/move.js`): preflight the source (running work,
+subagent transcripts and older-format logs are skipped), copy it as a new
+Session with `cwd` = target workspace's main directory, rewrite delivery markers
+and every `environment/change` to the target workspace's default environment,
+read the copy back, attach it to the destination, replay archived/pinned state
+best-effort, and only then trash the source. The copy is needed when the
+conversation must start work in the target directory because DSH never changes
+a Session's header cwd or its recorded environment.
+
+Passing `regroup: true` (also exposed in the move dialog) uses the official
+membership move instead: resolve the current workspace, detached then attach the
+existing Session, and roll back by reattaching the source if the destination
+refuses. It preserves the Session id, copies no log, writes no trash entry, and
+does not change cwd, the working directory, or a recorded environment. The DSH
+pair is not atomic; a failure can leave the Session ungrouped until retried.
+See [decisions/0003](decisions/0003-workspace-move.md) and
+[decisions/0014](decisions/0014-dsh-0.4-workspaces-and-official-apis.md).
 
 ## Workspace archive model
 
-DSH has no workspace-level archive API: `archiveSession` writes a global
-per-session flag, and `registry.delete` only forgets the registration (session
-logs and files stay on disk, but the sessions lose their project grouping).
-`POST /session-kit/workspace-archive` (tool `workspace_archive`) therefore
-implements a reversible **archive-then-deregister** (`lib/workspace-archive.js`):
-write an atomic manifest under
+DSH 0.4 now provides `workspaceRegistry.archiveAllSessions(workspaceId)` (one
+durable write, all-or-none active refusal) and `registry.delete(id)` (removes
+the registration and its environment, keeping every folder and session log).
+`POST /session-kit/workspace-archive` (tool `workspace_archive`) builds the
+reversible **archive-then-deregister** on those official calls
+(`lib/workspace-archive.js`): write an atomic manifest under
 `<DSH_HOME>/session-kit-workspace-archive/<archiveId>/record.json` recording the
-workspace title/path/order and each session's prior archived/pinned state,
-archive the member sessions through the official API (already archived ones are
-skipped), then remove the registration. An active session or a failed
-archive/delete rolls the new archive flags back and removes the manifest, so
-the workspace stays usable. A record is written before the first mutation,
-which is why a crash can leave an archivable record but never an unrecorded
+workspace title, main directory, environment resources, order and each
+session's prior archived/pinned state, call `archiveAllSessions` when available
+(the older per-session loop is the 0.2/0.3 fallback), then delete the
+registration. An active session or a failed archive/delete rolls the new archive
+flags back and removes the manifest. A record is written before the first
+mutation, so a crash can leave an archivable record but never an unrecorded
 disappearance.
 
 `POST /session-kit/workspace-restore` (tool `workspace_restore`) validates the
-record and directory, reuses a workspace at the same path or creates one,
-attaches every session, unarchives **only** the sessions this archive archived
+record and directory, reuses a workspace by id/exactly-one-main-directory match
+or creates one, replays the recorded environment resources, attaches every
+session, unarchives **only** the sessions this archive archived
 (pre-existing archive flags are preserved), restores pinning, and deletes the
 manifest only when every attach succeeded. A partial restore rewrites the
 record with `restoredAt`/`pendingSessionIds` and stays listed for a retry.

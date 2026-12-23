@@ -2,9 +2,9 @@
 
 ## Requirements
 
-- **DeepSeek Harness `0.2.1-rc.3`–`0.2.x` or `0.3.0-rc.2`–`0.3.x`.** The plugin
-  declares `engines.dsh`; a DSH build outside that range refuses to install/activate the bundle.
-- **Node.js 22+** for the plugin itself (DSH 0.3 requires Node 24.22.3+ or 26.13.1+).
+- **DeepSeek Harness `0.2.1-rc.3`–`0.2.x`, `0.3.0-rc.2`–`0.3.x`, or `0.4.0-alpha.1`–`0.4.x`.**
+  The plugin declares `engines.dsh`; a DSH build outside that range refuses to install/activate the bundle.
+- **Node.js 22+** for the plugin itself (DSH 0.4 requires Node 24.22.3+ or 26.13.1+).
 - A **Web or Desktop** deployment for the session-manager panel. A headless
   deployment still gets the `session_kit` agent tool but no browser UI.
 - A GitHub-compatible `git` on the target machine for git-based installs.
@@ -13,7 +13,7 @@
 
 ```bash
 # pinned release tag — reproducible and easy to audit
-dsh plugin --profile web add github:czr-chu/dsh-session-kit#v0.15.1
+dsh plugin --profile web add github:czr-chu/dsh-session-kit#v0.16.0
 
 # or track the main branch (not recommended for production)
 dsh plugin --profile web add github:czr-chu/dsh-session-kit
@@ -33,7 +33,7 @@ from `cordis.patch.yml`; published packages contain the built `lib/client.js`, s
 Every tagged release workflow attaches the packed tarball, for example:
 
 ```text
-https://github.com/czr-chu/dsh-session-kit/releases/download/v0.15.1/dsh-session-kit-0.15.1.tgz
+https://github.com/czr-chu/dsh-session-kit/releases/download/v0.16.0/dsh-session-kit-0.16.0.tgz
 ```
 
 Each release also carries a stable alias `dsh-session-kit.tgz`. The DSH Market
@@ -43,7 +43,7 @@ GitHub-only install can be offered updates without an npm package.
 Install the asset directly (the URL must end in `.tgz`):
 
 ```bash
-dsh plugin --profile web add 'https://github.com/czr-chu/dsh-session-kit/releases/download/v0.15.1/dsh-session-kit-0.15.1.tgz'
+dsh plugin --profile web add 'https://github.com/czr-chu/dsh-session-kit/releases/download/v0.16.0/dsh-session-kit-0.16.0.tgz'
 ```
 
 ### Updates through the DSH Market
@@ -65,10 +65,10 @@ a package name, a GitHub repository URL, a Release `.tgz` URL, or an absolute
 local directory. For a tagged Git install enter:
 
 ```text
-https://github.com/czr-chu/dsh-session-kit#v0.15.1
+https://github.com/czr-chu/dsh-session-kit#v0.16.0
 ```
 
-or the shorthand `github:czr-chu/dsh-session-kit#v0.15.1`. Without a tag the
+or the shorthand `github:czr-chu/dsh-session-kit#v0.16.0`. Without a tag the
 default branch is installed.
 
 ### What the repository must provide
@@ -105,10 +105,10 @@ authenticated to GitHub. DSH does not store GitHub credentials.
 
 ```bash
 # SSH (the machine needs a working GitHub key)
-dsh plugin --profile web add git+ssh://git@github.com/<your-org>/dsh-session-kit.git#v0.15.1
+dsh plugin --profile web add git+ssh://git@github.com/<your-org>/dsh-session-kit.git#v0.16.0
 
 # HTTPS (a git credential helper must already hold a token)
-dsh plugin --profile web add https://github.com/<your-org>/dsh-session-kit.git#v0.15.1
+dsh plugin --profile web add https://github.com/<your-org>/dsh-session-kit.git#v0.16.0
 ```
 
 Never paste a token into a command line or commit it anywhere; use the platform
@@ -126,7 +126,7 @@ while iterating but not intended for production installs.
 ## Upgrade, uninstall and restart
 
 ```bash
-# upgrade to a newer pinned tag (replace <newer-tag>, e.g. #v0.15.1)
+# upgrade to a newer pinned tag (replace <newer-tag>, e.g. #v0.16.0)
 dsh plugin --profile web add github:czr-chu/dsh-session-kit#<newer-tag>
 # or, for a registry/git install:
 dsh plugin --profile web update dsh-session-kit
@@ -156,11 +156,11 @@ An entry may point at the public repository and a pinned commit:
   "name": "dsh-session-kit",
   "versions": [
     {
-      "version": "0.15.1",
+      "version": "0.16.0",
       "source": {
         "type": "git",
         "url": "https://github.com/czr-chu/dsh-session-kit",
-        "commit": "<full commit sha of the v0.15.1 tag>"
+        "commit": "<full commit sha of the v0.16.0 tag>"
       }
     }
   ]

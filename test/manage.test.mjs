@@ -1324,3 +1324,201 @@ test('deleteSession validates the selection mode itself', async (t) => {
   assert.equal(result.filesMoved, 0)
   assert.equal(existsSync(fixture.root.sessionDir), false)
 })
+
+test('deleteSession holds the official deletion reservation for reusable trash and releases it', async (t) => {
+  const fixture = deleteFixture(t)
+  const calls = { reserved: [], released: [], deleted: [] }
+  const persistence = {
+    async list() {
+      return fixture.snapshots
+    },
+    async reserveDeletion(id) {
+      calls.reserved.push(id)
+      return {
+        async release() {
+          calls.released.push(id)
+        },
+        async delete() {
+          calls.deleted.push(id)
+        },
+      }
+    },
+  }
+  const { ctx } = fakeContext({
+    sessionPersistence: persistence,
+    sessions: { get: () => undefined },
+  })
+  const result = await deleteSession(ctx, 'session-a', { trashDir: fixture.trashDir })
+  assert.deepEqual(calls.reserved.sort(), ['session-a', 'session-b', 'session-c'])
+  assert.deepEqual(calls.released.sort(), ['session-a', 'session-b', 'session-c'])
+  assert.deepEqual(calls.deleted, [], 'the reversible path never uses the permanent delete operation')
+  assert.equal(result.trashedPath !== undefined, true)
+  assert.equal(existsSync(fixture.root.sessionDir), false)
+  assert.equal(existsSync(fixture.forkChild.sessionDir), true)
+})
+
+test('deleteSession refuses both modes while a writer holds the session lock', async (t) => {
+  const fixture = deleteFixture(t)
+  const persistence = {
+    async list() {
+      return fixture.snapshots
+    },
+    async reserveDeletion() {
+      const error = new Error('session is owned by an active writer')
+      error.name = 'SessionAlreadyOwnedError'
+      throw error
+    },
+  }
+  const { ctx } = fakeContext({
+    sessionPersistence: persistence,
+    sessions: { get: () => undefined },
+  })
+  await assert.rejects(deleteSession(ctx, 'session-a', { trashDir: fixture.trashDir }), (error) => {
+    assert.equal(error.code, 'active')
+    assert.match(error.message, /重启 DSH|写锁/u)
+    return true
+  })
+  await assert.rejects(deleteSession(ctx, 'session-a', { permanent: true }), (error) => {
+    assert.equal(error.code, 'active')
+    return true
+  })
+  assert.equal(existsSync(fixture.root.sessionDir), true, 'a failed reservation never moves a session')
+  assert.equal(existsSync(fixture.root.logPath), true)
+})
+
+test('deleteSession uses reservation.delete() for permanent deletion', async (t) => {
+  const fixture = deleteFixture(t)
+  const calls = { reserved: [], deleted: [] }
+  const dirById = new Map(fixture.snapshots.map((snapshot) => [snapshot.header.id, join(snapshot.location.path, '..')]))
+  const persistence = {
+    async list() {
+      return fixture.snapshots
+    },
+    async reserveDeletion(id) {
+      calls.reserved.push(id)
+      return {
+        async delete() {
+          calls.deleted.push(id)
+          rmSync(dirById.get(id), { recursive: true, force: true })
+        },
+        async release() {},
+      }
+    },
+  }
+  const { ctx } = fakeContext({
+    sessionPersistence: persistence,
+    sessions: { get: () => undefined },
+  })
+  const result = await deleteSession(ctx, 'session-a', { permanent: true })
+  assert.equal(result.permanent, true)
+  assert.deepEqual(calls.reserved.sort(), ['session-a', 'session-b', 'session-c'])
+  assert.deepEqual(calls.deleted.sort(), ['session-a', 'session-b', 'session-c'])
+  assert.equal(existsSync(fixture.root.sessionDir), false)
+  assert.equal(existsSync(fixture.child.sessionDir), false)
+})
+
+test('deleteSession allows a related file in the environment the session follows after regroup', async (t) => {
+  const fixture = deleteFixture(t)
+  const place = tempDir(t, 'followed-env')
+  const extra = writeWorkspaceFile(place, 'old-env/report.txt', 'from old env')
+  const plan = {
+    files: [{ ...planEntry(place, 'old-env/report.txt'), root: join(place, 'old-env') }],
+    skipped: [],
+    warnings: [],
+    totalBytes: 18,
+  }
+  const registry = registryMock({ workspaces: [] })
+  registry.environments = {
+    get(id) {
+      return id === 'env-b' ? { resources: [{ kind: 'dir', path: join(place, 'old-env') }] } : undefined
+    },
+  }
+  const workspace = {
+    id: 'workspace-b',
+    defaultEnvironmentId: 'env-a',
+    sessionIds: ['session-a'],
+  }
+  registry.list = async () => [workspace]
+  const persistence = {
+    async list() {
+      return fixture.snapshots
+    },
+    async open(id, mode) {
+      assert.equal(mode, 'read')
+      return {
+        header: fixture.snapshots.find((snapshot) => snapshot.header.id === id)?.header,
+        async read() {
+          return { events: [{ type: 'environment/change', data: { id: 'env-b' } }] }
+        },
+        async close() {},
+      }
+    },
+  }
+  const { ctx } = fakeContext({
+    sessionPersistence: persistence,
+    workspaceRegistry: registry,
+    sessions: { get: () => undefined },
+  })
+  const result = await deleteSession(ctx, 'session-a', {
+    trashDir: fixture.trashDir,
+    removeFiles: true,
+    selectedFiles: [extra],
+    filePlan: plan,
+  })
+  assert.equal(result.filesMoved, 1)
+  assert.equal(result.filesSkipped, 0)
+  assert.equal(existsSync(extra), false)
+})
+
+test('deleteSession keeps reversible trash usable for resident-but-idle sessions when the writer lock is held', async (t) => {
+  const fixture = deleteFixture(t)
+  const persistence = {
+    async list() {
+      return fixture.snapshots
+    },
+    async reserveDeletion() {
+      const error = new Error('session is owned by an active writer')
+      error.name = 'SessionAlreadyOwnedError'
+      throw error
+    },
+  }
+  const { ctx, warnings } = fakeContext({
+    sessions: { get: (id) => ({ id }) },
+    agents: { get: () => undefined },
+    sessionPersistence: persistence,
+  })
+  const result = await deleteSession(ctx, 'session-a', { trashDir: fixture.trashDir })
+  assert.equal(result.trashedPath !== undefined, true)
+  assert.equal(existsSync(fixture.root.sessionDir), false)
+  assert.ok(warnings.some((warning) => warning.includes('仍在 DSH 中驻留') && warning.includes('回收站')))
+})
+
+test('deleteSession reserves cold subagent children while falling back for a live resident parent', async (t) => {
+  const fixture = deleteFixture(t)
+  const reserved = []
+  const persistence = {
+    async list() {
+      return fixture.snapshots
+    },
+    async reserveDeletion(id) {
+      reserved.push(id)
+      return {
+        async release() {},
+        async delete() {
+          throw new Error('reversible trash must not call reservation.delete')
+        },
+      }
+    },
+  }
+  const { ctx, warnings } = fakeContext({
+    sessions: { get: (id) => (id === 'session-a' ? { id } : undefined) },
+    agents: { get: () => undefined },
+    sessionPersistence: persistence,
+  })
+  const result = await deleteSession(ctx, 'session-a', { trashDir: fixture.trashDir })
+  assert.equal(result.trashedPath !== undefined, true)
+  assert.deepEqual(reserved.sort(), ['session-b', 'session-c'])
+  assert.equal(existsSync(fixture.root.sessionDir), false)
+  assert.equal(existsSync(fixture.child.sessionDir), false)
+  assert.ok(warnings.some((warning) => warning.includes('驻留') && warning.includes('1 个驻留会话')))
+})

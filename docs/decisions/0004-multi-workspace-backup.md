@@ -1,5 +1,8 @@
 # 0004 — 多工作区备份：每个工作区各自一个 ZIP
 
+
+> DSH 0.4 工作区主目录通过 `workspaceRegistry.environments.mainDirectory(...)` 读取；备份仅打包主目录，附加环境目录会提示未包含。详见 [0014](0014-dsh-0.4-workspaces-and-official-apis.md)。
+
 - 状态：已采纳（2026-11-13）
 - 影响范围：`index.js`、`src/client/index.js`、`docs/architecture.md`、`docs/feature-matrix.md`
 

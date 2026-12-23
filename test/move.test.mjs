@@ -29,7 +29,7 @@ function makeContext(options) {
   const addWorkspace = (spec) => {
     const workspace = {
       ...spec,
-      sessionIds: [],
+      sessionIds: Array.isArray(spec.sessionIds) ? [...spec.sessionIds] : [],
       async attachSession(id) {
         calls.attached.push({ workspaceId: workspace.id, sessionId: id })
         workspace.sessionIds.push(id)
@@ -670,4 +670,34 @@ test('move requires exactly one of workspaceId and newWorkspace', async () => {
     assert.equal(error.code, 'invalid-argument')
     return true
   })
+})
+
+test('regroup mode moves workspace membership with the official detach/attach pair', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'dsk-regroup-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const sourcePath = join(root, 'source')
+  const targetPath = join(root, 'target')
+  await mkdir(sourcePath)
+  await mkdir(targetPath)
+  const docs = new Map()
+  const { ctx, calls } = makeContext({
+    docs,
+    workspaces: [
+      { id: 'ws-src', title: 'Source', path: sourcePath, sessionIds: ['session-a'] },
+      { id: 'ws-dst', title: 'Target', path: targetPath, sessionIds: [] },
+    ],
+    snapshots: [],
+  })
+  const result = await moveSessions(ctx, { workspaceId: 'ws-dst', sessionIds: ['session-a'], regroup: true })
+  assert.equal(result.regrouped, true)
+  assert.deepEqual(
+    result.moved.map((entry) => entry.sessionId),
+    ['session-a'],
+  )
+  assert.equal(result.moved[0].regrouped, true)
+  assert.equal(result.moved[0].sourceTrashed, false)
+  assert.deepEqual(calls.detached, [{ workspaceId: 'ws-src', sessionId: 'session-a' }])
+  assert.deepEqual(calls.attached, [{ workspaceId: 'ws-dst', sessionId: 'session-a' }])
+  assert.equal(calls.created.length, 0, 'grouping does not copy logs')
+  assert.equal(docs.size, 0)
 })

@@ -17,6 +17,7 @@ function makeWorkspace(options) {
     id: options.id,
     path: options.path,
     title: options.title ?? 'Demo',
+    ...(options.defaultEnvironmentId === undefined ? {} : { defaultEnvironmentId: options.defaultEnvironmentId }),
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
     sessionIds: options.sessionIds ?? [],
@@ -36,6 +37,7 @@ function makeWorkspace(options) {
 
 function makeContext(options = {}) {
   const workspaces = options.workspaces ?? []
+  const environments = options.environments
   const archived = new Set(options.archived ?? [])
   const pinned = new Set(options.pinned ?? [])
   const calls = []
@@ -47,12 +49,17 @@ function makeContext(options = {}) {
       return [...workspaces]
     },
     async create(path, title) {
+      const environmentId = environments === undefined ? undefined : `restored-env-${workspaces.length + 1}`
+      if (environments !== undefined) {
+        environments.set(environmentId, { resources: [{ kind: 'dir', path }] })
+      }
       const workspace = makeWorkspace({
         id: `restored-${workspaces.length + 1}`,
         path,
         title,
         sessionIds: [],
         attachError: options.attachError,
+        ...(environmentId === undefined ? {} : { defaultEnvironmentId: environmentId }),
       })
       workspaces.unshift(workspace)
       calls.push(['create', workspace.id, path, title])
@@ -61,10 +68,34 @@ function makeContext(options = {}) {
     async delete(id) {
       const index = workspaces.findIndex((workspace) => workspace.id === id)
       if (index < 0) return false
-      workspaces.splice(index, 1)
+      const [removed] = workspaces.splice(index, 1)
+      if (environments !== undefined && removed.defaultEnvironmentId !== undefined) {
+        environments.delete(removed.defaultEnvironmentId)
+      }
       calls.push(['delete', id])
       return true
     },
+    ...(options.archiveAllSessions === true
+      ? {
+          async archiveAllSessions(workspaceId) {
+            calls.push(['archiveAllSessions', workspaceId])
+            const workspace = workspaces.find((entry) => entry.id === workspaceId)
+            const newly = []
+            for (const id of workspace?.sessionIds ?? []) {
+              if (archived.has(id)) continue
+              if (options.active?.includes(id)) {
+                const error = new Error(`cannot archive session '${id}': the session is active (turn)`)
+                error.name = 'WorkspaceActiveSessionsError'
+                throw error
+              }
+              archived.add(id)
+              pinned.delete(id)
+              newly.push(id)
+            }
+            return newly
+          },
+        }
+      : {}),
     async archiveSession(id) {
       calls.push(['archive', id])
       if (options.active?.includes(id)) {
@@ -85,7 +116,16 @@ function makeContext(options = {}) {
       pinned.add(id)
     },
     async resolveByPath(path) {
-      return workspaces.find((workspace) => workspace.path === path)
+      return workspaces.find(
+        (workspace) =>
+          workspace.path === path || environments?.get(workspace.defaultEnvironmentId)?.resources?.[0]?.path === path,
+      )
+    },
+    async findByMainDirectory(path) {
+      return workspaces.filter(
+        (workspace) =>
+          workspace.path === path || environments?.get(workspace.defaultEnvironmentId)?.resources?.[0]?.path === path,
+      )
     },
     async insertBefore(id, beforeId) {
       calls.push(['insertBefore', id, beforeId])
@@ -96,8 +136,30 @@ function makeContext(options = {}) {
     get pinnedSessionIds() {
       return [...pinned]
     },
+    ...(environments === undefined
+      ? {}
+      : {
+          environments: {
+            get(id) {
+              return environments.get(id)
+            },
+            mainDirectory(id) {
+              return environments.get(id)?.resources?.[0]?.path
+            },
+            async setResources(id, resources) {
+              const environment = environments.get(id)
+              if (environment === undefined) throw new Error('unknown environment')
+              environment.resources = resources
+              calls.push(['setResources', id, resources])
+              return environment
+            },
+          },
+        }),
   }
-  const ctx = { get: (name) => (name === 'workspaceRegistry' ? registry : undefined) }
+  const ctx = {
+    get: (name) =>
+      name === 'workspaceRegistry' ? registry : name === 'sessionPersistence' ? options.sessionPersistence : undefined,
+  }
   return { ctx, registry, workspaces, archived, pinned, calls }
 }
 
@@ -279,4 +341,101 @@ test('lists archives newest first and reports malformed records', async (t) => {
   assert.equal(listed.archives[0].workspace.title, 'Demo')
   assert.equal(listed.archives[0].sessionCount, 0)
   assert.equal(listed.warnings.length, 1)
+})
+
+test('DSH 0.4 workspace archive uses archiveAllSessions and restores environment resources', async (t) => {
+  const { workspaceDir, archiveRoot } = await makeRoot(t)
+  const extraDir = join(workspaceDir, '..', 'extra')
+  await mkdir(extraDir, { recursive: true })
+  const environments = new Map([
+    [
+      'env-a',
+      {
+        resources: [
+          { kind: 'dir', path: workspaceDir },
+          { kind: 'dir', path: extraDir },
+        ],
+      },
+    ],
+  ])
+  const workspace = makeWorkspace({
+    id: 'ws-env',
+    defaultEnvironmentId: 'env-a',
+    title: 'Environment Project',
+    sessionIds: ['s1'],
+  })
+  const setup = makeContext({
+    workspaces: [workspace],
+    environments,
+    archiveAllSessions: true,
+  })
+  const archived = await archiveWorkspace(setup.ctx, {
+    workspaceId: 'ws-env',
+    confirm: true,
+    archiveRoot,
+  })
+  assert.equal(archived.workspaceRemoved, true)
+  assert.equal(archived.archivedCount, 1)
+  assert.deepEqual(
+    setup.calls.filter((call) => call[0] === 'archiveAllSessions'),
+    [['archiveAllSessions', 'ws-env']],
+  )
+  assert.equal(environments.size, 0)
+
+  const archiveId = (await readdir(archiveRoot))[0]
+  const restoredEnvironments = new Map()
+  const restored = makeContext({ workspaces: [], environments: restoredEnvironments })
+  const result = await restoreWorkspace(restored.ctx, { archiveId, archiveRoot })
+  assert.equal(result.completed, true)
+  assert.equal(result.workspace.path, workspaceDir)
+  const environment = restoredEnvironments.get(restored.workspaces[0].defaultEnvironmentId)
+  assert.deepEqual(environment.resources, [
+    { kind: 'dir', path: workspaceDir },
+    { kind: 'dir', path: extraDir },
+  ])
+  assert.deepEqual(restored.calls.filter((call) => call[0] === 'setResources').length, 1)
+  assert.equal(result.workspace.resources.length, 2)
+  assert.equal(
+    result.warnings.some((warning) => warning.includes('environment/change')),
+    true,
+  )
+})
+
+test('archive refuses when an outside session still follows the workspace default environment', async (t) => {
+  const { workspaceDir, archiveRoot } = await makeRoot(t)
+  const workspace = makeWorkspace({
+    id: 'ws-a',
+    path: workspaceDir,
+    title: 'Project A',
+    defaultEnvironmentId: 'env-a',
+    sessionIds: ['s1'],
+  })
+  const persistence = {
+    async list() {
+      return [{ header: { id: 's1' } }, { header: { id: 's2' } }]
+    },
+    async open(id) {
+      return {
+        header: { id },
+        async read() {
+          return {
+            events:
+              id === 's2'
+                ? [{ type: 'environment/change', data: { id: 'env-a' } }]
+                : [{ type: 'environment/change', data: { id: 'env-a' } }],
+          }
+        },
+        async close() {},
+      }
+    },
+  }
+  const { ctx, workspaces, calls } = makeContext({ workspaces: [workspace], sessionPersistence: persistence })
+  await assert.rejects(archiveWorkspace(ctx, { workspaceId: 'ws-a', confirm: true, archiveRoot }), (error) => {
+    assert.equal(error.code, 'environment-in-use')
+    assert.match(error.message, /env-a/u)
+    assert.match(error.message, /s2/u)
+    return true
+  })
+  assert.equal(workspaces.length, 1, 'the workspace registration stays in place')
+  assert.deepEqual(calls, [], 'nothing is archived or deleted when an outside session still uses the environment')
 })

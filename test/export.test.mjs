@@ -701,3 +701,80 @@ test('workspace export uses the real lib/workspace-files.js collector (guarded)'
     await rm(root, { recursive: true, force: true })
   }
 })
+
+test('DSH 0.4 export warns when the workspace environment has extra directories', async () => {
+  const root = await makeWorkspaceTree()
+  try {
+    const workspaceFiles = makeWorkspaceFiles({ root })
+    const deps = workspaceDeps({
+      docs: { s1: makeDoc('s1') },
+      indexEntries: [{ id: 's1', cwd: root, workspaceId: 'ws1' }],
+      workspaceFiles,
+      workspaces: [
+        {
+          workspaceId: 'ws1',
+          path: root,
+          defaultEnvironmentId: 'env-main',
+          directories: [root, join(root, 'extra')],
+          sessionIds: ['s1'],
+        },
+      ],
+    })
+    const built = await buildArchive({}, { sessionIds: ['s1'], includeWorkspaceFiles: true, deps })
+    assert.equal(built.workspaceFileCount, 2)
+    assert.ok(built.warnings.some((warning) => warning.includes('附加目录') && warning.includes('未包含')))
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('DSH 0.4 export follows the environment a session recorded, not only its workspace default', async () => {
+  const rootA = await makeWorkspaceTree()
+  const rootB = await makeWorkspaceTree()
+  try {
+    const events = [
+      { type: 'turn/start', seq: 0, time: 10, data: { turn: 1 } },
+      { type: 'environment/change', seq: 1, time: 11, data: { id: 'env-b' } },
+      { type: 'turn/end', seq: 2, time: 12, data: { turn: 1, reason: { kind: 'completed' } } },
+    ]
+    const workspaceFiles = makeWorkspaceFiles({ root: rootB })
+    const deps = workspaceDeps({
+      docs: { s1: makeDoc('s1', { events }) },
+      indexEntries: [{ id: 's1', cwd: rootA, workspaceId: 'ws1' }],
+      workspaceFiles,
+      workspaces: [
+        {
+          workspaceId: 'ws1',
+          path: rootA,
+          defaultEnvironmentId: 'env-a',
+          directories: [rootA, join(rootA, 'extra')],
+          sessionIds: ['s1'],
+        },
+      ],
+    })
+    // A regrouped session keeps environment/change env-b while membership is ws1.
+    // The registry is exposed through the helper seam, like injected Cordis services.
+    const registry = {
+      environments: {
+        get: (id) =>
+          id === 'env-b'
+            ? {
+                resources: [
+                  { kind: 'dir', path: rootB },
+                  { kind: 'dir', path: join(rootB, 'extra') },
+                ],
+              }
+            : undefined,
+      },
+    }
+    const baseServicesOf = deps.servicesOf
+    deps.servicesOf = () => ({ ...baseServicesOf(), workspaceRegistry: registry })
+    const built = await buildArchive({}, { sessionIds: ['s1'], includeWorkspaceFiles: true, deps })
+    assert.equal(workspaceFiles.calls[0].root, rootB)
+    assert.ok(built.warnings.some((warning) => warning.includes('跟随环境 env-b')))
+    assert.ok(built.warnings.some((warning) => warning.includes('附加目录') && warning.includes('未包含')))
+  } finally {
+    await rm(rootA, { recursive: true, force: true })
+    await rm(rootB, { recursive: true, force: true })
+  }
+})

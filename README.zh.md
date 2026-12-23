@@ -3,7 +3,7 @@
 <img src="https://raw.githubusercontent.com/czr-chu/dsh-session-kit/main/assets/icon-512.png" width="72" align="right" alt="dsh-session-kit icon">
 
 **DeepSeek Harness 的会话管理、备份与迁移工具包。**
-Version **0.15.1** · 公开 beta · [English](README.md)
+Version **0.16.0** · 公开 beta · [English](README.md)
 
 dsh-session-kit 为 DeepSeek Harness（DSH）增加一个 **会话管理（Session manager）**
 面板和一个 <code>session_kit</code> agent 工具：按**工作区**备份整个项目（全部会话 +
@@ -30,10 +30,12 @@ dsh-session-kit 为 DeepSeek Harness（DSH）增加一个 **会话管理（Sessi
   可继续对话的合法 DSH 会话。
 - **就地管理。** 归档/恢复；删除到回收站（严格校验落盘路径）；从回收站恢复或永久清理；
   或显式地永久删除。
-- **把整个项目收起来。** 归档工作区的全部会话，只移除工作区注册；目录、日志和文件
-  原地保留，恢复时重建项目并挂回同一批会话、标题和置顶状态。
-- **把会话迁移到另一个工作区。** 复制成新 id、读回验证后，源会话移入回收站，
-  整个迁移可回滚。
+- **把整个项目收起来。** 通过 DSH 0.4 官方 `archiveAllSessions` 归档工作区的全部会话，
+  只移除工作区注册；目录、日志和文件原地保留，恢复时重建项目、环境目录并挂回同一批
+  会话、标题和置顶状态。
+- **把会话迁移到另一个工作区。** DSH 0.4 的归属迁移使用官方 `detachSession` /
+  `attachSession`，保留会话 id；需要重定位到新 id、以目标工作区主目录为起始目录时，
+  仍可使用复制后移入回收站的模式。
 - **按官方方式升级旧日志。** 走 DSH 自己的迁移链，旧代际文件保留；官方拒绝时如实报告，
   不强行转换。
 - **导入 DeepSeek 公开分享。** 粘贴分享链接、选择工作区，公开对话变成新的本地会话。
@@ -42,7 +44,7 @@ dsh-session-kit 为 DeepSeek Harness（DSH）增加一个 **会话管理（Sessi
 
 ### 浏览、搜索、检查
 
-- 侧边栏 **Session manager** 面板按工作区分组；可按标题、id、cwd、工作区搜索；
+- 侧边栏 **Session manager** 面板按工作区分组；可按标题、id、cwd、工作区搜索，并合并 DSH 官方内容搜索的命中；
   按全部 / 活动 / 已归档筛选；可按最近更新、创建时间、标题或目录排序；单选、多选或全选。
   长分组每次渲染 25 行，点**显示更多**逐批展开；选择栏会提示当前筛选之外的已选数量。
 - 右侧工具列分为 **导出 / 工作区 / 导入 / 回收站 / 检查** 五个标签页，避免整列过长；
@@ -51,29 +53,36 @@ dsh-session-kit 为 DeepSeek Harness（DSH）增加一个 **会话管理（Sessi
 - 子代理会话默认隐藏（可显式请求包含）。
 - 点击一行可查看 **存储大小**（含所有保留代际、排除 lock 文件）、格式状态与归档状态；
   列表本身不会打开冷会话日志。
-- 在 DSH 0.3 上，标题与列表元数据走零 I/O 的会话投影缓存，缓存缺失时用官方批量
+- 在 DSH 0.3 / 0.4 上，标题与列表元数据走零 I/O 的会话投影缓存，缓存缺失时用官方批量
   标题读取；导出复用列表索引，只读扫描不再做第二次全量日志克隆。
 
 ### 工作区备份（项目推荐）
 
 - 选择一个或多个工作区，每个工作区各自生成一个 ZIP，包含该工作区的**全部主会话 +
-  整棵工作区文件树**；文件按工作区只收集一次，不按会话重复。
-- 归档的 `manifest.backup` 记录工作区 id、标题和源路径；只打包该根目录，敏感/构建/依赖目录和
-  符号链接按工作区规则排除。
+  主目录文件树**；文件按工作区只收集一次，不按会话重复。
+- 归档的 `manifest.backup` 记录工作区 id、标题、主目录和环境资源；文件备份只打包主目录，
+  敏感/构建/依赖目录和符号链接按工作区规则排除。DSH 0.4 环境还有附加目录时，备份结果会
+  明确提示这些目录未包含；工作区归档会保留它们的资源列表。
 - 通过 **Import → Archive → Target workspace** 恢复：以目标目录为 cwd 新建会话、挂到目标
   工作区，并安全恢复文件（不覆盖已有文件）。
 - 一个工作区就是一个项目时，这是推荐模型；混合多项目工作区的 per-session 文件推导仍是实验性功能。
 
 ### 归档整个工作区
 
-- **归档整个工作区**会通过官方的会话归档接口归档其下所有会话，写一份恢复清单，然后
-  **只移除工作区注册**。目录、会话日志和工作区文件都留在原位。
+- **归档整个工作区**会通过 DSH 0.4 官方 `archiveAllSessions` 归档其下所有会话，写一份
+  恢复清单（包含工作区环境的目录资源），然后**只移除工作区注册**。目录、会话日志和
+  工作区文件都留在原位。
 - 适合“这个项目先不做了，但以后可能回来”的场景。直接删除工作区会把会话甩到未命名
   工作区并丢失项目分组；归档记录保留标题、路径、顺序，以及每个会话归档前的
   归档/置顶状态。
-- **恢复**会在记录中的路径重建或复用工作区，逐个 attach 会话，只取消本次归档造成的
-  归档状态（原本就归档的会话保持归档），恢复置顶，并在全部 attach 成功后才删除记录。
-  部分失败会保留记录，可稍后重试。
+- **恢复**会在记录中的路径重建或复用工作区，恢复其环境目录，逐个 attach 会话，只取消
+  本次归档造成的归档状态（原本就归档的会话保持归档），恢复置顶，并在全部 attach 成功
+  后才删除记录。部分失败会保留记录，可稍后重试。DSH 0.4 不会修改会话日志里已记录的
+  `environment/change`；归档前已有的会话恢复后仍保留旧环境 id，恢复后新创建的会话才
+  使用恢复的环境。
+- 若有其他工作区的会话仍跟随本工作区的环境（典型情况：`regroup` 迁移后保留旧环境 id），
+  归档会在改动前被拒绝：DSH 删除工作区注册时会一并删除该环境。请先把这些会话迁回，
+  或改用复制模式让它们改用新环境。
 - 正在运行的会话会导致归档失败并整体回滚。归档当前正在使用的工作区后，DSH 会离开该工作区；
   需要从其他工作区（或新建工作区后）打开“会话管理”恢复记录。
 - 这不是备份：不复制、不移动、不删除任何文件。需要异地 ZIP 时请用工作区备份。
@@ -90,7 +99,8 @@ dsh-session-kit 为 DeepSeek Harness（DSH）增加一个 **会话管理（Sessi
   适合「全量太大、精简又丢太多」的场景。
 - **全量（full）**：完整事件日志及其引用的附件。
 - 一个 ZIP 可包含多个被选会话，每个会话一个文件夹，并附带各自的 <code>meta.json</code>。
-- **可选工作区树**：把所选会话所在的整个工作区一起打包。依赖/构建目录、
+- **可选工作区树**：把所选会话所在的整个工作区一起打包。DSH 0.4 下文件树跟随会话最后一条
+  `environment/change`（没有则用工作区默认环境）；环境的附加目录会明确提示未包含。依赖/构建目录、
   凭据形状文件、符号链接都会被排除；超大文件和超限文件跳过并给出 warning。
 - 顶层 <code>manifest.json</code>（sha256 校验）以及说明恢复方式的归档内
   <code>README.md</code>。
@@ -247,16 +257,16 @@ dsh-session-kit 为 DeepSeek Harness（DSH）增加一个 **会话管理（Sessi
 
 ## 安装
 
-**要求：** DSH <code>0.2.1-rc.3</code>–<code>0.2.x</code> 或 <code>0.3.0-rc.2</code>–<code>0.3.x</code>；会话格式 v4；插件本身需要 Node 22+
-（DSH 0.3 需要 Node 24.22.3+ 或 26.13.1+）。浏览器面板需要 Web 或 Desktop 部署；headless 部署仍可使用
+**要求：** DSH <code>0.2.1-rc.3</code>–<code>0.2.x</code>、<code>0.3.0-rc.2</code>–<code>0.3.x</code> 或 <code>0.4.0-alpha.1</code>–<code>0.4.x</code>；会话格式 v4；插件本身需要 Node 22+
+（DSH 0.4 需要 Node 24.22.3+ 或 26.13.1+）。浏览器面板需要 Web 或 Desktop 部署；headless 部署仍可使用
 <code>session_kit</code> 工具。
 
 ~~~bash
 # 从 GitHub 安装（建议固定 release tag）
-dsh plugin --profile web add github:czr-chu/dsh-session-kit#v0.15.1
+dsh plugin --profile web add github:czr-chu/dsh-session-kit#v0.16.0
 
 # 或直接从 GitHub Release 的 tgz 安装
-# dsh plugin --profile web add 'https://github.com/czr-chu/dsh-session-kit/releases/download/v0.15.1/dsh-session-kit-0.15.1.tgz'
+# dsh plugin --profile web add 'https://github.com/czr-chu/dsh-session-kit/releases/download/v0.16.0/dsh-session-kit-0.16.0.tgz'
 
 # 从本地 checkout 安装（便于迭代）
 dsh plugin --profile web add ~/src/dsh-session-kit
@@ -269,7 +279,7 @@ dsh plugin --profile web list --depth 0
 一行。
 
 桌面版/Web 的 **插件 → 添加插件** 对话框可直接输入 GitHub 仓库地址
-（`https://github.com/czr-chu/dsh-session-kit#v0.15.1`）、Release 的 `.tgz`
+（`https://github.com/czr-chu/dsh-session-kit#v0.16.0`）、Release 的 `.tgz`
 直链，或绝对本地目录。仓库是公开的，Git 安装不需要 GitHub token；完整说明见
 [docs/install.md](docs/install.md)。
 
@@ -390,8 +400,8 @@ $DSH_HOME/session-kit-trash/<timestamp>/
 
 ## 兼容性
 
-- DSH <code>0.2.1-rc.3</code>–<code>0.2.x</code> 或 <code>0.3.0-rc.2</code>–<code>0.3.x</code>；会话格式 **v4**。
-- 插件需要 Node.js 22+；DSH 0.3 需要 Node 24.22.3+（或 26.13.1+）。
+- DSH <code>0.2.1-rc.3</code>–<code>0.2.x</code>、<code>0.3.0-rc.2</code>–<code>0.3.x</code> 或 <code>0.4.0-alpha.1</code>–<code>0.4.x</code>；会话格式 **v4**。
+- 插件需要 Node.js 22+；DSH 0.4 需要 Node 24.22.3+（或 26.13.1+）。
 - Web 与 Desktop 部署有面板；headless 部署只有 agent 工具。
 - 导入要求归档的会话格式与当前 DSH 一致；请在匹配版本导出或先升级/迁移。
 - DSH 公开 API 仍处于 pre-stable；插件通过 <code>ctx.get(...)</code> 读取能力，
@@ -441,7 +451,7 @@ npm test
 node --import tsx/esm --test dsh-session-kit/test/*.test.mjs
 ~~~
 
-预期：**383 个测试**，其中 9 个真实后端用例在纯 <code>node --test</code> 下 skip
+预期：**411 个测试**，其中 9 个真实后端用例在纯 <code>node --test</code> 下 skip
 （在通过 <code>tsx</code> 使用 DSH checkout 时会运行）。覆盖会话列表/读取、
 compact 构建、工作区文件收集与敏感排除、归档构建/导入（含 zip-slip 与 sha256 校验）、
 归档/回收站/永久删除语义、工作区迁移、多工作区备份、整个工作区归档/恢复、官方格式迁移，以及分享链接的规范化/构建/导入

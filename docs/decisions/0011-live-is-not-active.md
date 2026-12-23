@@ -1,5 +1,8 @@
 # 0011 — “live” 不等于活动：危险操作改用 DSH 活动瀑布
 
+
+> DSH 0.4 的 `SessionPersistence.reserveDeletion()` 使用写锁；驻留会话在进程内仍持有写句柄时，永久删除会返回 `active` 并建议重启，而可恢复的 trash 保留手工移动兼容路径。详见 [0014](0014-dsh-0.4-workspaces-and-official-apis.md)。
+
 - **Status:** 已采纳
 - **Date:** 2026-12-05
 - **Affects:** `lib/activity.js`, `lib/manage.js`, `lib/move.js`, `lib/compress.js`, `src/client/guards.js`, `src/client/index.js`, `test/activity.test.mjs`, `test/client-guards.test.mjs`

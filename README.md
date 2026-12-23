@@ -4,7 +4,7 @@
 
 **Session manager, backup, and migration toolkit for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness).**
 
-Version **0.15.1** · public beta · [中文说明](README.zh.md)
+Version **0.16.0** · public beta · [中文说明](README.zh.md)
 
 dsh-session-kit adds a **Session manager** panel and a <code>session_kit</code> agent
 tool to DeepSeek Harness (DSH). It backs up a whole **workspace** (every session
@@ -39,9 +39,11 @@ storage layout or rewriting session files by hand.
 - **Put a whole project away.** Archive a workspace's sessions and remove only
   its registration; the directory, logs and files stay put, and restoring
   recreates the project with the same sessions, title and pinning.
-- **Move a session to another workspace.** The copy is written under a new id,
-  verified by reading it back, then the source is moved to the trash — the move
-  stays reversible.
+- **Move a session to another workspace.** On DSH 0.4 a normal move can use the
+  official `detachSession` / `attachSession` pair to change workspace membership
+  while keeping the session id. The copy-and-trash mode remains available when
+  the conversation should be relocated to a new id starting in the target
+  workspace's main directory.
 - **Upgrade old logs the official way.** Legacy sessions are upgraded through
   DSH's own migration chain; the old generation is retained and refusals are
   reported instead of forced.
@@ -53,7 +55,7 @@ storage layout or rewriting session files by hand.
 ### Browse, search, inspect
 
 - Sidebar **Session manager** panel grouped by workspace; search by title, id,
-  cwd or workspace; filter all / active / archived; sort by recently updated,
+  cwd or workspace, with the official DSH content search merged for message text; filter all / active / archived; sort by recently updated,
   created, title or directory; select one, many, or all. Long groups render 25
   rows at a time with a **show more** button, and the selection bar reports
   selected ids that the current filter hides.
@@ -67,15 +69,17 @@ storage layout or rewriting session files by hand.
 - Click a row for its **storage size** (all retained generations, lock files
   excluded), format status and archived state. The list itself never opens cold
   session logs.
-- On DSH 0.3, titles and list metadata are read through the zero-I/O session
+- On DSH 0.3 and 0.4, titles and list metadata are read through the zero-I/O session
   projection cache; cache misses use the official batch title reader. Exports
   reuse the listing index, and read-only scans skip the second full-log clone.
 
 ### Workspace backup (recommended for projects)
 
 - Choose one or more workspaces; each selected workspace is backed up as **its
-  own ZIP** containing all its main sessions + the whole workspace tree. Files
-  are collected once per workspace, not per session.
+  own ZIP** containing all its main sessions + the workspace's main directory
+  tree. Files are collected once per workspace, not per session. If the DSH 0.4
+  environment has additional directories, the backup warns that they are not
+  included; workspace archive preserves their resource list instead.
 - The archive records `manifest.backup` with the workspace id, title and source
   path; only that root is packed. Sensitive/build/dependency paths and symlinks
   are excluded with the normal workspace rules.
@@ -87,19 +91,27 @@ storage layout or rewriting session files by hand.
 
 ### Archive a whole workspace
 
-- **Archive whole workspace** archives every session attached to it through the
-  official session archive API, writes a restore record, and then removes the
-  workspace **registration only**. The directory, session logs and workspace
-  files stay exactly where they are.
+- **Archive whole workspace** archives every session attached to it through
+  DSH 0.4's official `archiveAllSessions`, writes a restore record (including the
+  workspace environment's directory resources), and then removes the workspace
+  **registration only**. The directories, session logs and workspace files stay
+  exactly where they are.
 - Use it when a project is paused but may come back. Deleting a workspace
   instead leaves its sessions in the unnamed workspace and loses the project
   grouping; the archive record keeps the title, path, order and each session's
   prior archived/pinned state.
-- **Restore** recreates or reuses the workspace at the recorded path, reattaches
-  the sessions, unarchives only the sessions this archive archived (sessions
-  that were already archived stay archived), restores pinning, and removes the
-  record only when every session was attached. A partial restore keeps the
-  record for a retry.
+- **Restore** recreates or reuses the workspace at the recorded path, restores
+  its environment directories, reattaches the sessions, unarchives only the
+  sessions this archive archived (sessions that were already archived stay
+  archived), restores pinning, and removes the record only when every session
+  was attached. A partial restore keeps the record for a retry. DSH 0.4 never
+  changes a session's recorded `environment/change`; existing sessions restored
+  from an archive keep their old environment id, while sessions created after
+  the restore use the restored environment.
+- If a session in another workspace still follows this workspace's environment
+  (typical after a `regroup` move), archive is refused before changing anything:
+  DSH deletes that environment with the workspace registration. Move those
+  sessions back or use the copy mode first.
 - An active session aborts the archive and rolls it back. Archiving the
   workspace you are currently using makes DSH leave it; open Session management
   from another workspace (or after creating one) to restore the record.
@@ -124,9 +136,11 @@ storage layout or rewriting session files by hand.
 - One ZIP can contain many selected sessions; each session is its own folder
   with a per-session <code>meta.json</code>.
 - **Optional workspace trees**: include the whole workspace of the selected
-  conversations. Dependency/build directories, credential-shaped files and
-  symlinks are excluded; oversized files and cap violations are skipped with
-  warnings.
+  conversations. On DSH 0.4 the tree follows the session's last
+  `environment/change` (falling back to its workspace default), and extra
+  environment directories are reported as not included. Dependency/build
+  directories, credential-shaped files and symlinks are excluded; oversized
+  files and cap violations are skipped with warnings.
 - Top-level <code>manifest.json</code> with sha256 checksums, plus an archive
   <code>README.md</code> that explains the layout.
 
@@ -329,17 +343,17 @@ Example prompts you can give the agent:
 
 ## Install
 
-**Requirements:** DSH <code>0.2.1-rc.3</code>–<code>0.2.x</code>, or <code>0.3.0-rc.2</code>–<code>0.3.x</code>, session format v4, Node 22+
-for the plugin (DSH 0.3 requires Node 24.22.3+ or 26.13.1+). The browser panel needs
+**Requirements:** DSH <code>0.2.1-rc.3</code>–<code>0.2.x</code>, <code>0.3.0-rc.2</code>–<code>0.3.x</code>, or <code>0.4.0-alpha.1</code>–<code>0.4.x</code>, session format v4, Node 22+
+for the plugin (DSH 0.4 requires Node 24.22.3+ or 26.13.1+). The browser panel needs
 a Web or Desktop deployment; a headless deployment still gets the
 <code>session_kit</code> tool.
 
 ~~~bash
 # from GitHub (recommended: pin a release tag)
-dsh plugin --profile web add github:czr-chu/dsh-session-kit#v0.15.1
+dsh plugin --profile web add github:czr-chu/dsh-session-kit#v0.16.0
 
 # or directly from a GitHub Release tarball
-# dsh plugin --profile web add 'https://github.com/czr-chu/dsh-session-kit/releases/download/v0.15.1/dsh-session-kit-0.15.1.tgz'
+# dsh plugin --profile web add 'https://github.com/czr-chu/dsh-session-kit/releases/download/v0.16.0/dsh-session-kit-0.16.0.tgz'
 
 # from a local checkout (iterating on the plugin)
 dsh plugin --profile web add ~/src/dsh-session-kit
@@ -352,7 +366,7 @@ Restart <code>dsh web</code> after installing, then refresh the page. The sideba
 gets a **Session manager** row under Plugins.
 
 In the Desktop/Web **Plugins → Add plugin** dialog, enter either the GitHub
-repository URL (`https://github.com/czr-chu/dsh-session-kit#v0.15.1`), the
+repository URL (`https://github.com/czr-chu/dsh-session-kit#v0.16.0`), the
 Release `.tgz` URL, or an absolute local directory. The repository is public; no
 GitHub token is needed for a Git install. See [docs/install.md](docs/install.md)
 for the repository requirements and offline install.
@@ -497,8 +511,8 @@ More detail: [docs/security.md](docs/security.md) and the [privacy audit](docs/p
 
 ## Compatibility
 
-- DSH <code>0.2.1-rc.3</code>–<code>0.2.x</code> or <code>0.3.0-rc.2</code>–<code>0.3.x</code>; session format **v4**.
-- Node.js 22+ for the plugin; DSH 0.3 requires Node 24.22.3+ (or 26.13.1+).
+- DSH <code>0.2.1-rc.3</code>–<code>0.2.x</code>, <code>0.3.0-rc.2</code>–<code>0.3.x</code>, or <code>0.4.0-alpha.1</code>–<code>0.4.x</code>; session format **v4**.
+- Node.js 22+ for the plugin; DSH 0.4 requires Node 24.22.3+ (or 26.13.1+).
 - Web and Desktop deployments get the panel; headless deployments get the agent
   tool.
 - Import requires the archive's session format to match the running DSH; export
@@ -558,7 +572,7 @@ npm test
 node --import tsx/esm --test dsh-session-kit/test/*.test.mjs
 ~~~
 
-Expected result: **383 tests**, with 9 guarded real-backend cases skipped under
+Expected result: **411 tests**, with 9 guarded real-backend cases skipped under
 plain <code>node --test</code> (they run when the DSH checkout is available
 through <code>tsx</code>). The suite covers session listing/reading, compact
 building, workspace file collection and sensitive exclusions, archive

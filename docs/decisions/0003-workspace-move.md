@@ -1,6 +1,9 @@
 # 0003 — 把会话迁移到另一个工作区（copy-then-trash）
 
 
+
+> DSH 0.4 允许按 workspace id 用 `detachSession`/`attachSession` 归属迁移；插件新增 `regroup` 模式，复制模式保留用于真正改变起始目录。详见 [0014](0014-dsh-0.4-workspaces-and-official-apis.md)。
+
 > 活动判定已由 [0011](0011-live-is-not-active.md) 修订：`live` 只是进程驻留，不再阻止迁移；只有 `workspace/session-activity` 报告的真实运行工作才跳过。
 
 - 状态：已采纳（2026-11-13）

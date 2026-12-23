@@ -305,7 +305,7 @@ function realisticSource() {
   add('working-directory/change', { cwd: '/work/demo' })
   add('deliverables/presented', { deliverables: [] })
   add('subagent/catalog', { version: 0, childId: 'session-child', childCreatedAt: 2, mode: 'one-shot' })
-  add('compaction/start', { compactionId: 'c1', sourceCommandId: undefined, turn: 2 })
+  add('compaction/start', { compactionId: 'c1', turn: 2 })
   add('compaction/end', { compactionId: 'c1', turn: 2 })
   add('llm/retry', {
     turn: 2,

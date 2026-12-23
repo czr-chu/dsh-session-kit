@@ -1,6 +1,6 @@
 # Feature matrix
 
-Evidence for dsh-session-kit <code>0.15.1</code>, refreshed 2026-12-15 by
+Evidence for dsh-session-kit <code>0.16.0</code>, refreshed 2026-12-24 by
 reading the code and running the repository test suite. Line numbers point at the source
 as of this check; tests are the authoritative coverage.
 
@@ -45,9 +45,9 @@ as of this check; tests are the authoritative coverage.
 
 ## Cross-cutting notes
 
-| F24 | DSH 0.3 兼容与读取性能：0.3.0-rc.2 engines、projection 零 I/O 标题/列表元数据、批量标题、导出索引复用、只读免二次克隆、附件扫描 4 路并发 | 稳定 | <code>package.json</code>, <code>lib/sessions.js</code>, <code>lib/export.js</code>, <code>lib/attachment-report.js</code> | <code>test/sessions.test.mjs</code>、<code>test/export.test.mjs</code>、<code>test/attachment-report.test.mjs</code>；真实 DSH 0.3.0-rc.2 桌面 load/list/detail/export/import/delete 手工冒烟 | 真实后端测试仍需 DSH 仓库 checkout；0.3 内部 API 仍属预稳定；不引入服务端全文搜索 |
+| F24 | DSH 0.4 兼容与官方委派：0.4.0-alpha.1 engines、工作区环境/多目录、archiveAllSessions、workspace delete、persistence reserveDeletion、regroup 归属迁移、环境资源恢复、projection/批量标题/导出索引/并发扫描 | 稳定 | <code>package.json</code>, <code>lib/workspace-model.js</code>, <code>lib/sessions.js</code>, <code>lib/export.js</code>, <code>lib/attachment-report.js</code>, <code>lib/move.js</code>, <code>lib/workspace-archive.js</code>, <code>lib/manage.js</code>, <code>lib/trash.js</code>, <code>index.js</code>, <code>src/client/index.js</code> | <code>test/workspace-model.test.mjs</code>、<code>test/workspace-archive.test.mjs</code>、<code>test/move.test.mjs</code>、<code>test/sessions.test.mjs</code>、<code>test/export.test.mjs</code>、<code>test/session-files.test.mjs</code>、<code>test/manage.test.mjs</code>、<code>test/attachment-report.test.mjs</code>、<code>test/dsh04-compat.test.mjs</code>；真实 DSH 0.4.0-alpha.1 桌面 load/list/export/import、临时工作区的 regroup、工作区归档/恢复、官方写锁下回收站移动与恢复、reservation 永久删除冒烟通过 | 真实后端测试仍需 DSH 仓库 checkout；0.4 内部 API 仍属预稳定；多目录环境、驻留 writer 拒绝与 0.4 面板视觉交互仍需手工确认；不引入服务端全文搜索 |
 
-- Test totals: 34 files, 383 tests. Plain <code>node --test</code> runs 374 and
+- Test totals: 36 files, 411 tests. Plain <code>node --test</code> runs 402 and
   skips 9 guarded cases that need a DSH checkout through <code>tsx</code>. See
   <code>docs/self-assessment.md</code>.
 - Chat UI behavior is not part of the automated suite; treat F2/F16 as manually

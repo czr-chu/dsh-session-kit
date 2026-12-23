@@ -62,6 +62,7 @@ import { errorText } from './lib/attachments.js'
 // force every test double to reimplement a path rule that has no dependencies.
 import { defaultExportDirectory } from './lib/export.js'
 import { SessionPortFormatError } from './lib/format.js'
+import { workspaceMainDirectory } from './lib/workspace-model.js'
 
 /** Cordis plugin name used by Loader diagnostics. */
 export const name = 'dsh-session-kit'
@@ -1262,10 +1263,11 @@ async function resolveShareTarget(ctx, helpers, workspaceId, cwd) {
     } catch (error) {
       throw new SessionPortFormatError('workspace-not-found', `读取工作区 ${workspaceId} 失败：${errorText(error)}`)
     }
-    if (workspace === undefined || workspace === null || typeof workspace.path !== 'string' || workspace.path === '') {
+    const workspacePath = workspaceMainDirectory(registry, workspace)
+    if (workspace === undefined || workspace === null || typeof workspacePath !== 'string' || workspacePath === '') {
       throw new SessionPortFormatError('workspace-not-found', `找不到工作区 ${workspaceId}`)
     }
-    return { workspaceId, workspacePath: workspace.path, cwd: workspace.path }
+    return { workspaceId, workspacePath, cwd: workspacePath }
   }
   if (cwd !== undefined) return { cwd }
   let target
@@ -1675,10 +1677,13 @@ async function handleTrashPurge(ctx, settings, overrides, req, res) {
  */
 async function handleMove(ctx, settings, overrides, req, res) {
   const payload = await readJsonBody(req, MAX_JSON_BODY_BYTES)
+  const regroup = payload.regroup === true
   if (payload.confirm !== true) {
     throw new SessionPortFormatError(
       'confirm-required',
-      '迁移会把源会话移入回收站（可恢复），需要 confirm:true；活动会话、子代理转录和旧格式会话会被跳过',
+      regroup
+        ? '归属迁移会改变会话所在工作区，需要 confirm:true；运行中的会话会被跳过'
+        : '迁移会把源会话移入回收站（可恢复），需要 confirm:true；活动会话、子代理转录和旧格式会话会被跳过',
     )
   }
   const workspaceId = optionalString(payload.workspaceId, 'workspaceId')
@@ -1714,6 +1719,7 @@ async function handleMove(ctx, settings, overrides, req, res) {
             ...(newWorkspaceTitle !== undefined ? { title: newWorkspaceTitle } : {}),
           },
         }),
+    ...(regroup ? { regroup: true } : {}),
     ...trashOptions(settings),
   })
   sendJson(res, 200, { ok: true, ...moved })
@@ -2117,7 +2123,7 @@ function statusOf(error) {
   )
     return 404
   if (code === 'too-large') return 413
-  if (code === 'active') return 409
+  if (code === 'active' || code === 'environment-in-use') return 409
   if (code === 'trash-manifest-missing') return 409
   if (code === 'share-fetch' || code === 'share-api' || code === 'timeout') return 502
   if (
@@ -2174,7 +2180,7 @@ function registerTool(ctx, settings, overrides) {
           'action=files previews the workspace files a deletion would move for the selected sessions; the derivation is best effort (shell redirections, PTC scripts and files only mentioned in text cannot be discovered) and shared workspace files may be affected.',
           "action=detail reports each session's storage size, format status and archived state for up to 100 explicit ids; it reads through the same session service as the panel's detail view and writes nothing.",
           'action=trash_list inventories the trash directory (each delete writes an operation manifest); action=trash_restore moves the recorded session directories back to their original project directory, skips a target that already exists and re-registers workspace/archive/pin state, and action=trash_purge permanently erases selected operations (or "all") and requires confirm:true.',
-          'action=move copies the selected sessions into a destination workspace as NEW sessions (new ids, header.cwd = target path), reads each copy back, then moves the SOURCE session directories into the trash directory; a source that is live, running, a subagent transcript or an older format is skipped before copying, and a copy that fails verification leaves its source untouched. The destination is an existing workspaceId, or a new workspace registered from an absolute existing workspacePath (workspaceTitle optional; an already-registered path is refused). A move is reversible by restoring the trash operation. It requires confirm:true.',
+          'action=move by default copies the selected sessions into a destination workspace as NEW sessions (new ids, header.cwd = target path), reads each copy back, then moves the SOURCE session directories into the trash directory; pass regroup:true to change workspace membership with the official detachSession/attachSession instead (keeps the id, cwd, and recorded environment; no copy or trash); a source that is live, running, a subagent transcript or an older format is skipped before copying, and a copy that fails verification leaves its source untouched. The destination is an existing workspaceId, or a new workspace registered from an absolute existing workspacePath (workspaceTitle optional; an already-registered path is refused). A move is reversible by restoring the trash operation. It requires confirm:true.',
           'action=compress rewrites selected sessions into NEW session ids (the source id stops working) and moves the SOURCE sessions into the trash directory after each copy reads back, so a compression is reversible by restoring the trash operation. mode=compact keeps only user messages and final answers; mode=compressed keeps every event and tool-call structure, clears streamed deltas and truncates oversized strings (default). Both modes are lossy and never rewrite a session in place. Live/running sessions, subagent transcripts and older-format logs are skipped before any write. It requires confirm:true.',
           'action=delete with removeFiles:true requires selectedFiles (absolute paths from the files preview) and moves only those derived files; preview with action=files first and keep confirm:true. Without permanent:true nothing is erased.',
           'action=import_share imports a DeepSeek share conversation (chat.deepseek.com/share/<id> link or bare share id) as a NEW session; pass workspaceId to choose the target workspace, otherwise cwd or the deployment default directory is used.',
@@ -2286,6 +2292,11 @@ function registerTool(ctx, settings, overrides) {
               type: 'boolean',
               description:
                 'import only: skip archive sessions whose source id already exists locally instead of importing another copy. Without it, duplicates are reported as warnings. The HTTP route also accepts ?skipDuplicates=1 and ?progress=ndjson.',
+            },
+            regroup: {
+              type: 'boolean',
+              description:
+                'move only: change workspace membership with the official detachSession/attachSession (keeps the session id, cwd, and recorded environment; no copy, no trash). Default false copies to a new id and moves the source to trash.',
             },
             confirm: {
               type: 'boolean',
@@ -2849,8 +2860,13 @@ function trashPurgeText(result) {
  * @returns {Promise<string>} summary text.
  */
 async function runMoveTool(ctx, settings, overrides, args) {
+  const regroup = args.regroup === true
   if (args.confirm !== true) {
-    throw new Error('session_kit: move 需要 confirm:true（源会话会移入回收站，可从回收站恢复）')
+    throw new Error(
+      regroup
+        ? 'session_kit: move regroup 需要 confirm:true（只改变工作区归属）'
+        : 'session_kit: move 需要 confirm:true（源会话会移入回收站，可从回收站恢复）',
+    )
   }
   const workspaceId = typeof args.workspaceId === 'string' ? args.workspaceId.trim() : ''
   const workspacePath = typeof args.workspacePath === 'string' ? args.workspacePath.trim() : ''
@@ -2877,6 +2893,7 @@ async function runMoveTool(ctx, settings, overrides, args) {
     ...(workspaceId !== ''
       ? { workspaceId }
       : { newWorkspace: { path: workspacePath, ...(workspaceTitle !== '' ? { title: workspaceTitle } : {}) } }),
+    ...(regroup ? { regroup: true } : {}),
     ...trashOptions(settings),
   })
   return moveToolText(outcome)
@@ -2894,11 +2911,22 @@ function moveToolText(outcome) {
   const label =
     typeof target.title === 'string' && target.title !== '' ? target.title : String(target.workspaceId ?? '')
   const created = target.created === true ? '（本次新建工作区）' : ''
+  const regrouped = outcome?.regrouped === true
   const lines = [
     `迁移目标：${label}（${String(target.workspaceId ?? '')}）→ ${String(target.path ?? '')}${created}`,
-    `迁移：成功 ${moved.length} 个，跳过 ${skipped.length} 个`,
+    regrouped
+      ? `归属迁移（保留 id）：成功 ${moved.length} 个，跳过 ${skipped.length} 个`
+      : `迁移：成功 ${moved.length} 个，跳过 ${skipped.length} 个`,
   ]
   for (const entry of moved) {
+    if (regrouped) {
+      lines.push(
+        entry.unchanged === true
+          ? `- ${entry.sessionId} 已在目标工作区`
+          : `- ${entry.sessionId} 已加入目标工作区（保留 id，仅调整归属）`,
+      )
+      continue
+    }
     const state = entry.sourceTrashed === true ? '源会话已移入回收站' : '源会话仍在原位置（见警告）'
     lines.push(`- ${entry.sourceId} → ${entry.sessionId}（${entry.eventCount ?? 0} 个事件，${state}）`)
   }
@@ -3364,7 +3392,7 @@ function workspaceArchiveText(archived) {
   const workspace = archived.archive.workspace ?? {}
   const title = typeof workspace.title === 'string' && workspace.title !== '' ? workspace.title : workspace.path
   const lines = [
-    `已归档整个工作区「${title}」（${workspace.id ?? ''}）：${archived.archivedCount} 个会话新归档，${archived.alreadyArchivedCount} 个原本已归档。`,
+    `已归档整个工作区「${title}」（${workspace.id ?? workspace.workspaceId ?? ''}）：${archived.archivedCount} 个会话新归档，${archived.alreadyArchivedCount} 个原本已归档。`,
     `工作区注册已移除；目录和会话日志保留在 ${workspace.path ?? ''}。`,
     `恢复：action=workspace_restore archiveId=${archived.archive.archiveId}`,
   ]
@@ -3454,7 +3482,7 @@ const MANAGE_LABELS = Object.freeze({ archive: '归档', unarchive: '恢复', de
  * @returns {string} summary text.
  */
 function manageToolText(action, outcome) {
-  const label = MANAGE_LABELS[action] ?? action
+  const label = action === 'delete' && outcome.permanent === true ? '永久删除' : (MANAGE_LABELS[action] ?? action)
   const failed = outcome.results.filter((result) => !result.ok)
   const lines = [
     `${label}：成功 ${outcome.results.length - failed.length} 个${failed.length > 0 ? `，失败 ${failed.length} 个` : ''}`,

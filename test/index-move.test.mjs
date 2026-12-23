@@ -397,3 +397,33 @@ test('the move tool refuses a missing confirm, workspace or ids', async () => {
   )
   assert.equal(name, 'dsh-session-kit')
 })
+
+test('POST /move and the tool expose official membership regroup', async () => {
+  const harness = createHarness({
+    outcome: {
+      target: { workspaceId: 'ws-1', path: '/tmp/ws-1', title: 'Target' },
+      moved: [{ sourceId: 'session-a', sessionId: 'session-a', regrouped: true, sourceTrashed: false }],
+      skipped: [],
+      warnings: [],
+      regrouped: true,
+    },
+  })
+  const res = await harness.call(
+    jsonRequest('POST', '/session-kit/move', {
+      workspaceId: 'ws-1',
+      sessionIds: ['session-a'],
+      confirm: true,
+      regroup: true,
+    }),
+  )
+  assert.equal(res.statusCode, 200)
+  assert.deepEqual(harness.state.calls[0][1].regroup, true)
+  assert.equal(harness.state.tool.parameters.properties.regroup.type, 'boolean')
+
+  const text = await harness.state.tool.execute(
+    { action: 'move', workspaceId: 'ws-1', sessionIds: ['session-a'], confirm: true, regroup: true },
+    {},
+  )
+  assert.match(text, /归属迁移（保留 id）/u)
+  assert.match(text, /session-a 已加入目标工作区/u)
+})

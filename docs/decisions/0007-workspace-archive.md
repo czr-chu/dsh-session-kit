@@ -1,5 +1,8 @@
 # 0007 整个工作区归档与恢复
 
+
+> DSH 0.4 新增 `archiveAllSessions` 与工作区环境；插件归档改用官方批量接口并记录/恢复环境资源。详见 [0014](0014-dsh-0.4-workspaces-and-official-apis.md)。
+
 ## 背景
 
 DSH 以工作区作为项目容器：一个工作区下挂多个会话，会话的 `header.cwd`
