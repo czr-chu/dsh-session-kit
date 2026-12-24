@@ -63,7 +63,7 @@ function createHarness(options = {}) {
       return entries
     },
     async listWorkspaceEntries() {
-      return []
+      return options.workspaces ?? []
     },
   }
   const manage = options.manage ?? {
@@ -448,4 +448,24 @@ test('a fully failed batch reports 503 when the helper module is unavailable', a
   const body = jsonBody(res)
   assert.equal(body.ok, false)
   assert.equal(body.results[0].code, 'unavailable')
+})
+
+test('the list tool includes workspace ids, main folder, extra-folder count and session workspace', async () => {
+  const harness = createHarness({
+    entries: [{ id: 'a', title: 'Alpha', cwd: '/work/a', workspaceId: 'ws-1', workspaceTitle: 'Project A' }],
+    workspaces: [
+      {
+        workspaceId: 'ws-1',
+        title: 'Project A',
+        path: '/work/a',
+        directories: ['/work/a', '/work/b', '/work/c'],
+        sessionIds: ['a'],
+      },
+    ],
+  })
+  const text = await harness.state.tool.execute({ action: 'list' }, {})
+  assert.match(text, /id=ws-1/u)
+  assert.match(text, /主目录=\/work\/a/u)
+  assert.match(text, /\+2 文件夹/u)
+  assert.match(text, /工作区=Project A/u)
 })

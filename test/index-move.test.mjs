@@ -13,6 +13,7 @@ import test from 'node:test'
 
 import { apply, name } from '../index.js'
 import { SessionPortFormatError } from '../lib/format.js'
+import { resolveMoveMode } from '../lib/move.js'
 
 /** Build a response object whose end() settles a promise. */
 function makeResponse() {
@@ -38,14 +39,28 @@ function makeResponse() {
 
 /** One canned move result into an existing workspace. */
 const OUTCOME = {
+  mode: 'copy',
+  regrouped: false,
   target: { workspaceId: 'ws-1', path: '/tmp/ws-1', title: 'Target' },
   moved: [{ sourceId: 'session-a', sessionId: 'session-b', sourceTrashed: true, eventCount: 2, warnings: [] }],
   skipped: [{ id: 'session-c', reason: 'active', message: '仍然是活动会话' }],
   warnings: [],
 }
 
+/** One canned membership-only move result into an existing workspace. */
+const REGROUP_OUTCOME = {
+  mode: 'regroup',
+  regrouped: true,
+  target: { workspaceId: 'ws-1', path: '/tmp/ws-1', title: 'Target' },
+  moved: [{ sourceId: 'session-a', sessionId: 'session-a', regrouped: true, sourceTrashed: false }],
+  skipped: [{ id: 'session-c', reason: 'active', message: '仍然是活动会话' }],
+  warnings: [],
+}
+
 /** One canned move result into a workspace this request created. */
 const CREATED_OUTCOME = {
+  mode: 'copy',
+  regrouped: false,
   target: { workspaceId: 'ws-new', path: '/tmp/new-ws', title: 'New WS', created: true },
   moved: [{ sourceId: 'session-a', sessionId: 'session-x', sourceTrashed: true, eventCount: 3, warnings: [] }],
   skipped: [],
@@ -60,10 +75,11 @@ const CREATED_OUTCOME = {
 function createHarness(options = {}) {
   const state = { route: undefined, tool: undefined, rejection: undefined, calls: [] }
   const move = {
+    resolveMoveMode,
     async moveSessions(ctx, moveOptions) {
       state.calls.push(['move', moveOptions])
       if (options.failure !== undefined) throw options.failure
-      return options.outcome ?? OUTCOME
+      return options.outcome ?? (moveOptions.mode === 'regroup' ? REGROUP_OUTCOME : OUTCOME)
     },
   }
   const webServer = {
@@ -165,14 +181,19 @@ test('POST /move requires confirm, a destination and explicit session ids', asyn
   assert.equal(jsonBody(allIds).code, 'invalid-sessionIds')
 
   const res = await harness.call(
-    jsonRequest('POST', '/session-kit/move', { workspaceId: 'ws-1', sessionIds: ['session-a'], confirm: true }),
+    jsonRequest('POST', '/session-kit/move', {
+      mode: 'copy',
+      workspaceId: 'ws-1',
+      sessionIds: ['session-a'],
+      confirm: true,
+    }),
   )
   assert.equal(res.statusCode, 200)
   const body = jsonBody(res)
   assert.equal(body.ok, true)
   assert.equal(body.moved[0].sessionId, 'session-b')
   assert.deepEqual(harness.state.calls, [
-    ['move', { sessionIds: ['session-a'], workspaceId: 'ws-1', trashDir: '/custom-trash' }],
+    ['move', { sessionIds: ['session-a'], mode: 'copy', workspaceId: 'ws-1', trashDir: '/custom-trash' }],
   ])
 })
 
@@ -193,7 +214,7 @@ test('POST /move creates a new workspace from newWorkspacePath/newWorkspaceTitle
   assert.equal(body.target.created, true)
   assert.equal(body.target.path, '/tmp/new-ws')
   assert.deepEqual(harness.state.calls, [
-    ['move', { sessionIds: ['session-a'], newWorkspace: { path: '/tmp/new-ws', title: 'New WS' } }],
+    ['move', { sessionIds: ['session-a'], mode: 'copy', newWorkspace: { path: '/tmp/new-ws', title: 'New WS' } }],
   ])
 })
 
@@ -208,7 +229,7 @@ test('POST /move omits an absent newWorkspaceTitle', async () => {
   )
   assert.equal(res.statusCode, 200)
   assert.deepEqual(harness.state.calls, [
-    ['move', { sessionIds: ['session-a'], newWorkspace: { path: '/tmp/new-ws' } }],
+    ['move', { sessionIds: ['session-a'], mode: 'copy', newWorkspace: { path: '/tmp/new-ws' } }],
   ])
 })
 
@@ -321,21 +342,33 @@ test('the tool exposes move and summarizes moved and skipped sessions', async ()
   const harness = createHarness()
   const action = harness.state.tool.parameters.properties.action
   assert.ok(action.enum.includes('move'))
-  assert.match(action.description, /move: copy sessions into a destination workspace/u)
+  assert.match(action.description, /move: by default change workspace membership/u)
   assert.match(harness.state.tool.description, /action=move/u)
-  assert.match(harness.state.tool.parameters.properties.workspaceId.description, /move: the destination workspace/u)
+  assert.match(
+    harness.state.tool.parameters.properties.workspaceId.description,
+    /move: an existing destination workspace/u,
+  )
   assert.match(harness.state.tool.parameters.properties.confirm.description, /move: must be true/u)
   assert.match(harness.state.tool.parameters.properties.workspacePath.description, /NEW workspace/u)
   assert.match(harness.state.tool.parameters.properties.workspaceTitle.description, /workspacePath/u)
+  assert.deepEqual(harness.state.tool.parameters.properties.mode.enum, [
+    'full',
+    'compact',
+    'compressed',
+    'regroup',
+    'copy',
+  ])
+  assert.equal(harness.state.tool.parameters.properties.mode.type, 'string')
+  assert.equal(harness.state.tool.parameters.properties.regroup.type, 'boolean')
 
   const text = await harness.state.tool.execute(
-    { action: 'move', workspaceId: 'ws-1', sessionIds: ['session-a'], confirm: true },
+    { action: 'move', mode: 'copy', workspaceId: 'ws-1', sessionIds: ['session-a'], confirm: true },
     {},
   )
-  assert.match(text, /迁移目标：Target（ws-1）→ \/tmp\/ws-1/u)
-  assert.match(text, /成功 1 个，跳过 1 个/u)
+  assert.match(text, /目标工作区：Target（ws-1）→ \/tmp\/ws-1/u)
+  assert.match(text, /复制到工作区（新 id）：成功 1 个，跳过 1 个/u)
   assert.match(text, /session-a → session-b/u)
-  assert.match(text, /跳过 session-c：活动会话/u)
+  assert.match(text, /跳过 session-c：正在运行的会话/u)
 })
 
 test('the move tool forwards a new workspace path and marks the new registration', async () => {
@@ -350,10 +383,10 @@ test('the move tool forwards a new workspace path and marks the new registration
     },
     {},
   )
-  assert.match(text, /迁移目标：New WS（ws-new）→ \/tmp\/new-ws（本次新建工作区）/u)
+  assert.match(text, /目标工作区：New WS（ws-new）→ \/tmp\/new-ws（本次新建工作区）/u)
   assert.match(text, /session-a → session-x/u)
   assert.deepEqual(harness.state.calls, [
-    ['move', { sessionIds: ['session-a'], newWorkspace: { path: '/tmp/new-ws', title: 'New WS' } }],
+    ['move', { sessionIds: ['session-a'], mode: 'copy', newWorkspace: { path: '/tmp/new-ws', title: 'New WS' } }],
   ])
 })
 
@@ -417,13 +450,65 @@ test('POST /move and the tool expose official membership regroup', async () => {
     }),
   )
   assert.equal(res.statusCode, 200)
-  assert.deepEqual(harness.state.calls[0][1].regroup, true)
+  assert.equal(harness.state.calls[0][1].mode, 'regroup')
   assert.equal(harness.state.tool.parameters.properties.regroup.type, 'boolean')
 
   const text = await harness.state.tool.execute(
     { action: 'move', workspaceId: 'ws-1', sessionIds: ['session-a'], confirm: true, regroup: true },
     {},
   )
-  assert.match(text, /归属迁移（保留 id）/u)
-  assert.match(text, /session-a 已加入目标工作区/u)
+  assert.match(text, /调整工作区归属（保留 id）/u)
+  assert.match(text, /session-a 已调整到目标工作区/u)
+})
+
+test('an existing workspace destination defaults to membership change through route and tool', async () => {
+  const harness = createHarness()
+  const res = await harness.call(
+    jsonRequest('POST', '/session-kit/move', {
+      workspaceId: 'ws-1',
+      sessionIds: ['session-a'],
+      confirm: true,
+    }),
+  )
+  assert.equal(res.statusCode, 200)
+  assert.equal(harness.state.calls[0][1].mode, 'regroup')
+  assert.equal(jsonBody(res).mode, 'regroup')
+
+  const text = await harness.state.tool.execute(
+    { action: 'move', workspaceId: 'ws-1', sessionIds: ['session-a'], confirm: true },
+    {},
+  )
+  assert.equal(harness.state.calls[1][1].mode, 'regroup')
+  assert.match(text, /调整工作区归属（保留 id）/u)
+  assert.match(text, /session-a 已调整到目标工作区/u)
+  assert.equal(harness.state.calls[1][1].mode, 'regroup')
+})
+
+test('route refuses new workspace membership mode and conflicting mode/regroup fields', async () => {
+  const harness = createHarness({ outcome: CREATED_OUTCOME })
+  const newRegroup = await harness.call(
+    jsonRequest('POST', '/session-kit/move', {
+      newWorkspacePath: '/tmp/new-ws',
+      sessionIds: ['session-a'],
+      confirm: true,
+      mode: 'regroup',
+    }),
+  )
+  assert.equal(newRegroup.statusCode, 400)
+  assert.equal(jsonBody(newRegroup).code, 'invalid-argument')
+  assert.match(jsonBody(newRegroup).message, /新建工作区目标只能使用复制模式/u)
+
+  const conflict = await harness.call(
+    jsonRequest('POST', '/session-kit/move', {
+      workspaceId: 'ws-1',
+      sessionIds: ['session-a'],
+      confirm: true,
+      mode: 'copy',
+      regroup: true,
+    }),
+  )
+  assert.equal(conflict.statusCode, 400)
+  assert.equal(jsonBody(conflict).code, 'invalid-argument')
+  assert.match(jsonBody(conflict).message, /冲突/u)
+  assert.equal(harness.state.calls.length, 0)
 })

@@ -3,11 +3,12 @@
 <img src="https://raw.githubusercontent.com/czr-chu/dsh-session-kit/main/assets/icon-512.png" width="72" align="right" alt="dsh-session-kit icon">
 
 **DeepSeek Harness 的会话管理、备份与迁移工具包。**
-Version **0.16.0** · 公开 beta · [English](README.md)
+Version **0.17.0** · 公开 beta · [English](README.md)
 
 dsh-session-kit 为 DeepSeek Harness（DSH）增加一个 **会话管理（Session manager）**
-面板和一个 <code>session_kit</code> agent 工具：按**工作区**备份整个项目（全部会话 +
-整个工作区文件树，只打包一次）、导出选中会话为可迁移 ZIP、在另一台机器或另一个工作区
+面板和一个 <code>session_kit</code> agent 工具：按**工作区**备份项目（全部主会话 +
+主文件夹树，只打包一次；其他环境文件夹会明确标为未包含）、导出选中会话为可迁移 ZIP、
+在另一台机器或另一个工作区
 导入为新会话、管理归档状态、通过 DSH 官方迁移升级旧格式日志，并把 DeepSeek 公开分享链接
 转成新的本地会话。
 
@@ -21,21 +22,21 @@ dsh-session-kit 为 DeepSeek Harness（DSH）增加一个 **会话管理（Sessi
 
 ## 为什么需要它
 
-- **按项目备份，而不是猜文件。** 工作区是 DSH 的项目单位：一个 ZIP 带上该工作区的全部会话
-  和文件树，文件只出现一次。
-- **在机器之间搬会话。** 一个 ZIP 带上会话、会话引用的附件，以及可选的整个工作区树；
+- **按项目备份，而不是猜文件。** 工作区是 DSH 的项目单位：一个 ZIP 带上该工作区的全部主会话
+  和主文件夹树，文件只出现一次；其他环境文件夹会明确标为未包含。
+- **在机器之间搬会话。** 一个 ZIP 带上会话、会话引用的附件，以及可选的跟随环境主文件夹；
   导入只新建会话，绝不覆盖已有会话。
 - **拿到可用的备份，而不是字节堆。** *精简（compact）* 导出保留“看得见的对话”——
   你的提问、图片/文件块、每轮最终回答，丢掉工具调用、推理与流式增量；结果仍是
   可继续对话的合法 DSH 会话。
 - **就地管理。** 归档/恢复；删除到回收站（严格校验落盘路径）；从回收站恢复或永久清理；
   或显式地永久删除。
-- **把整个项目收起来。** 通过 DSH 0.4 官方 `archiveAllSessions` 归档工作区的全部会话，
-  只移除工作区注册；目录、日志和文件原地保留，恢复时重建项目、环境目录并挂回同一批
-  会话、标题和置顶状态。
-- **把会话迁移到另一个工作区。** DSH 0.4 的归属迁移使用官方 `detachSession` /
-  `attachSession`，保留会话 id；需要重定位到新 id、以目标工作区主目录为起始目录时，
-  仍可使用复制后移入回收站的模式。
+- **归档会话并移除工作区。** 通过 `archiveAllSessions` 归档全部会话、写一份 Session Kit
+  重建记录，再移除工作区注册及其环境记录；目录、日志和文件原地保留。重建会生成新环境 id，
+  并明确提示旧会话不会跟随恢复后的环境。
+- **调整归属优先的移动。** 对已有工作区，默认使用官方 `detachSession` / `attachSession`
+  只改项目归属：保留会话 id、日志、起始目录和当前文件夹，不复制也不入回收站。需要新 id
+  并在目标工作区主文件夹、跟随其环境时，显式选择 **复制到工作区**。
 - **按官方方式升级旧日志。** 走 DSH 自己的迁移链，旧代际文件保留；官方拒绝时如实报告，
   不强行转换。
 - **导入 DeepSeek 公开分享。** 粘贴分享链接、选择工作区，公开对话变成新的本地会话。
@@ -44,11 +45,12 @@ dsh-session-kit 为 DeepSeek Harness（DSH）增加一个 **会话管理（Sessi
 
 ### 浏览、搜索、检查
 
-- 侧边栏 **Session manager** 面板按工作区分组；可按标题、id、cwd、工作区搜索，并合并 DSH 官方内容搜索的命中；
-  按全部 / 活动 / 已归档筛选；可按最近更新、创建时间、标题或目录排序；单选、多选或全选。
+- 侧边栏 **Session manager** 面板按工作区分组；可按标题、id、会话起始目录、工作区文件夹或标题搜索，
+  并合并 DSH 官方内容搜索的命中；按全部 / 活动 / 已归档筛选；可按最近更新、创建时间、标题或
+  起始目录排序；单选、多选或全选。
   长分组每次渲染 25 行，点**显示更多**逐批展开；选择栏会提示当前筛选之外的已选数量。
 - 右侧工具列分为 **导出 / 工作区 / 导入 / 回收站 / 检查** 五个标签页，避免整列过长；
-  选择栏归档的是**会话**，整个工作区归档在“工作区”标签页。只有**正在运行**的会话会禁用归档、删除、迁移和压缩，并说明原因；仅仅还驻留在 DSH 内存里的会话不算活动。
+  选择栏归档的是**会话**，“工作区”标签页是归档会话并移除工作区（Session Kit 重建记录）。只有**正在运行**的会话会禁用归档、删除、移动和压缩，并说明原因；仅仅还驻留在 DSH 内存里的会话不算活动。旧格式日志不再阻止仅调整归属的移动。
 - 已归档会话仍在列表里显示，带 **归档** 徽标和暗色样式。
 - 子代理会话默认隐藏（可显式请求包含）。
 - 点击一行可查看 **存储大小**（含所有保留代际、排除 lock 文件）、格式状态与归档状态；
@@ -59,33 +61,38 @@ dsh-session-kit 为 DeepSeek Harness（DSH）增加一个 **会话管理（Sessi
 ### 工作区备份（项目推荐）
 
 - 选择一个或多个工作区，每个工作区各自生成一个 ZIP，包含该工作区的**全部主会话 +
-  主目录文件树**；文件按工作区只收集一次，不按会话重复。
-- 归档的 `manifest.backup` 记录工作区 id、标题、主目录和环境资源；文件备份只打包主目录，
-  敏感/构建/依赖目录和符号链接按工作区规则排除。DSH 0.4 环境还有附加目录时，备份结果会
-  明确提示这些目录未包含；工作区归档会保留它们的资源列表。
-- 通过 **Import → Archive → Target workspace** 恢复：以目标目录为 cwd 新建会话、挂到目标
-  工作区，并安全恢复文件（不覆盖已有文件）。
-- 一个工作区就是一个项目时，这是推荐模型；混合多项目工作区的 per-session 文件推导仍是实验性功能。
+  主文件夹树**；文件按工作区只收集一次，不按会话重复。DSH 0.4 环境还有附加目录时，
+  它们**不会包含**，卡片和结果都会明确说明；工作区归档记录则会保留完整资源列表用于重建。
+- 工作区备份始终写入**完整**会话日志；附件跟随上方 Export 卡片的 **Include attachments**
+  选项；不包含子代理转录。敏感/构建/依赖目录和符号链接按工作区规则排除。
+- 归档的 `manifest.backup` 记录工作区 id、标题、主目录、环境 id 与（多于一个时的）资源列表；
+  文件仍只打包主目录。
+- 通过 **Import → Archive → Target workspace** 恢复：在目标工作区主文件夹新建会话、
+  挂到目标工作区并把新会话的 `environment/change` 指向目标环境，再安全恢复文件
+  （不覆盖已有文件）。这个路径不会恢复源环境的其他文件夹。
+- 主文件夹就是项目树时，这是推荐模型；混合多项目工作区的 per-session 文件推导仍是实验性功能。
 
-### 归档整个工作区
+### 归档会话并移除工作区
 
-- **归档整个工作区**会通过 DSH 0.4 官方 `archiveAllSessions` 归档其下所有会话，写一份
-  恢复清单（包含工作区环境的目录资源），然后**只移除工作区注册**。目录、会话日志和
-  工作区文件都留在原位。
-- 适合“这个项目先不做了，但以后可能回来”的场景。直接删除工作区会把会话甩到未命名
-  工作区并丢失项目分组；归档记录保留标题、路径、顺序，以及每个会话归档前的
-  归档/置顶状态。
-- **恢复**会在记录中的路径重建或复用工作区，恢复其环境目录，逐个 attach 会话，只取消
-  本次归档造成的归档状态（原本就归档的会话保持归档），恢复置顶，并在全部 attach 成功
-  后才删除记录。部分失败会保留记录，可稍后重试。DSH 0.4 不会修改会话日志里已记录的
-  `environment/change`；归档前已有的会话恢复后仍保留旧环境 id，恢复后新创建的会话才
-  使用恢复的环境。
+- **DSH 0.4 有会话级“归档所有会话”和“删除工作区”，但没有原生工作区级归档。**
+  Session Kit 的 **归档会话并移除工作区**是一个明确组合：先通过 `archiveAllSessions`
+  归档全部会话、写重建记录，再调用 `registry.delete` 移除工作区。移除工作区会同时删除
+  它的环境记录。
+- 目录、会话日志和工作区文件原地保留。记录保存标题、主路径、顺序、完整环境资源列表，
+  以及每个会话之前的归档/置顶状态。重建会按记录重建或严格复用工作区、回放目录资源、
+  按记录的相反顺序 attach 会话、只取消本次归档的归档位并恢复置顶。环境目录缺失或 attach
+  失败时记录保持 partial，可稍后重试。
+- **环境 id 限制：** DSH 0.4 不会修改会话日志里已记录的 `environment/change`，Session Kit
+  也没有重绑定 API。重建会生成新的环境 id；旧会话仍指向旧环境，不会获得重建后环境的
+  额外文件夹；重建后新建的会话才使用恢复的环境。
 - 若有其他工作区的会话仍跟随本工作区的环境（典型情况：`regroup` 迁移后保留旧环境 id），
-  归档会在改动前被拒绝：DSH 删除工作区注册时会一并删除该环境。请先把这些会话迁回，
-  或改用复制模式让它们改用新环境。
-- 正在运行的会话会导致归档失败并整体回滚。归档当前正在使用的工作区后，DSH 会离开该工作区；
-  需要从其他工作区（或新建工作区后）打开“会话管理”恢复记录。
-- 这不是备份：不复制、不移动、不删除任何文件。需要异地 ZIP 时请用工作区备份。
+  操作会在改动前被拒绝：DSH 会删除该环境。请先把这些会话迁回，或改用复制模式让它们
+  改用新环境。
+- 正在运行的会话会导致归档失败并整体回滚。移除当前正在使用的工作区后，DSH 会离开它；
+  从侧边栏重新打开 **Session manager** 即可找到重建记录。若多个工作区共享主目录，
+  重建会以 `workspace-ambiguous` 拒绝，而不是挑一个已有工作区并改掉它的标题/资源。
+- 这不是备份：不复制、不移动、不删除任何文件或会话日志，但工作区注册及其环境记录会被移除。
+  需要异地 ZIP 时请用工作区备份。
 
 ### 导出选中会话
 
@@ -99,9 +106,9 @@ dsh-session-kit 为 DeepSeek Harness（DSH）增加一个 **会话管理（Sessi
   适合「全量太大、精简又丢太多」的场景。
 - **全量（full）**：完整事件日志及其引用的附件。
 - 一个 ZIP 可包含多个被选会话，每个会话一个文件夹，并附带各自的 <code>meta.json</code>。
-- **可选工作区树**：把所选会话所在的整个工作区一起打包。DSH 0.4 下文件树跟随会话最后一条
-  `environment/change`（没有则用工作区默认环境）；环境的附加目录会明确提示未包含。依赖/构建目录、
-  凭据形状文件、符号链接都会被排除；超大文件和超限文件跳过并给出 warning。
+- **可选工作区文件**：打包所选会话跟随环境的**主文件夹**（最后一条 `environment/change`，
+  没有则用工作区默认环境）；其他环境文件夹会明确提示未包含。依赖/构建目录、凭据形状文件、
+  符号链接都会被排除；超大文件和超限文件跳过并给出 warning。
 - 顶层 <code>manifest.json</code>（sha256 校验）以及说明恢复方式的归档内
   <code>README.md</code>。
 
@@ -148,21 +155,25 @@ dsh-session-kit 为 DeepSeek Harness（DSH）增加一个 **会话管理（Sessi
   operation id 或 `all`，可选 `olderThanDays`。不会触碰附件存储，也不会删除回收站根目录
   之外的任何目录。
 
-### 迁移：把会话移到另一个工作区
+### 移动：把会话移到另一个工作区
 
-- **行内操作 / `move`。** 勾选会话后点 **迁移到工作区**（归档、删除之间的按钮）。
-  第一步选择**已有工作区**或**新建工作区**（已存在的绝对目录）；第二步红色危险确认，
-  必须勾选“我已理解”后才能执行。
-- DSH 通过日志头里的 `cwd` 决定会话属于哪个工作区，历史会话不能原地改归属。
-  因此插件把每个会话**复制成新 id** 写入目标工作区，通过会话查询读回验证、
-  挂回目标工作区，最后才把源目录移入回收站。复制失败时源会话保持原样；
-  移入回收站失败时保留新副本并报告。
-- 活动/运行中的会话、子代理转录、旧格式会话在写入前直接跳过。子代理转录不复制
-  （随源目录进回收站）；附件按内容寻址共享，不复制字节；归档/置顶状态尽力重放。
-- 新工作区路径会 realpath 规范化；相对、缺失、非目录或已注册的路径都会被拒绝。若整批
-  会话都被跳过，会移除本次新建的空注册（目录不动）。
-- 迁移后旧 id 失效；恢复回收站操作会带回源会话和旧 id。批量逐条容错（上限 100），
-  必须传 `confirm: true`。
+- **行内操作 / `move`。** 勾选会话后点 **移动到工作区**。对话框先选操作方式，而不是用一个
+  默认不勾的复选框：
+  - **调整工作区归属**（已有工作区默认）：使用官方 `detachSession` / `attachSession`，
+    保留会话 id、日志、起始目录和已记录的 `environment/change`；不复制日志、不入回收站。
+    使用普通确认即可；目标工作区的文件夹**不会**替换会话当前跟随的文件夹。只能选择已有工作区。
+  - **复制到工作区**（显式重定位）：写入新 id 的会话（起始目录=目标主目录，跟随目标环境），
+    读回验证后再把源目录移入回收站。目标可以是已有工作区或新建工作区路径。旧调用方仍可传
+    `mode: "copy"` 或旧的 `regroup: false`。
+- 新工作区路径会 realpath 规范化；相对、缺失、非目录，或已经是某工作区主目录的路径会被拒绝。
+  新工作区目标**只能用于复制**：归属调整会保留旧环境，让新工作区的环境闲置。
+- **复制模式**在写入前跳过正在运行的会话、子代理转录和旧格式会话；**归属模式**只跳过正在运行的
+  会话，旧格式日志也能调整归属，因为它不读取也不重写日志。驻留但空闲的会话不算活动。
+- 复制模式不复制子代理转录（随源目录进回收站）；附件按内容寻址共享；归档/置顶状态尽力重放。
+  复制后旧 id 失效，恢复回收站操作会带回源会话和旧 id。批量逐条容错（上限 100），
+  需要 `confirm: true`。
+- 工具/路由接受 `mode: "regroup" | "copy"`（旧 `regroup` 布尔仍兼容）；省略时按目标默认：
+  已有工作区 = 归属调整，新工作区 = 复制。
 
 ### 压缩会话
 
@@ -172,7 +183,7 @@ dsh-session-kit 为 DeepSeek Harness（DSH）增加一个 **会话管理（Sessi
   结构，清空流式增量并截断超长输出。两者都有损。
 - 压缩是**替换**而不是原地修改：DSH 日志代际不可变。插件写入新 id 的压缩副本、读回验证、
   挂回原工作区，最后把源会话移入 `session-kit-trash`。旧 id 失效；清空回收站前源会话可恢复。
-- 活动/运行中、子代理、旧格式会话写入前跳过。复制/验证失败源会话不动；移入回收站失败
+- 正在运行、子代理、旧格式会话写入前跳过。复制/验证失败源会话不动；移入回收站失败
   保留副本与源并报告 `sourceTrashed: false`。
 
 ### 附件引用检查
@@ -228,17 +239,17 @@ dsh-session-kit 为 DeepSeek Harness（DSH）增加一个 **会话管理（Sessi
 
 | Action | 用途 | 说明 |
 | --- | --- | --- |
-| <code>list</code> | 汇总工作区与会话 | 已归档行会标记 |
+| <code>list</code> | 汇总工作区与会话 | 已归档行会标记；打印工作区 id、主目录与附加文件夹数 |
 | <code>export</code> | 在插件导出目录写一个 ZIP | <code>mode: compact</code> / <code>compressed</code> / <code>full</code>，<code>sessionIds</code> 或 <code>all</code> |
-| <code>export_workspace</code> | 为每个选中的工作区各写一个 ZIP | <code>workspaceIds</code>（最多 20 个）或单个 <code>workspaceId</code>；每个 ZIP 含该工作区全部主会话与整棵树 |
-| <code>workspace_archive_list</code> | 列出整个工作区的归档记录 | 只读；含标题/路径、会话数与 partial 状态 |
-| <code>workspace_archive</code> | 归档一个工作区的全部会话，再移除其注册 | 需要 <code>confirm: true</code> 与 <code>workspaceId</code>；目录/日志/文件保留 |
+| <code>export_workspace</code> | 为每个选中的工作区各写一个 ZIP | <code>workspaceIds</code>（最多 20 个）或单个 <code>workspaceId</code>；每个 ZIP 含该工作区全部主会话（完整日志）与**主文件夹**树；其他环境文件夹不包含 |
+| <code>workspace_archive_list</code> | 列出 Session Kit 重建记录 | 只读；含标题/路径、会话数与待恢复资源状态 |
+| <code>workspace_archive</code> | 归档全部会话，再移除工作区及其环境记录 | 需要 <code>confirm: true</code> 与 <code>workspaceId</code>；目录/日志/文件保留；重建换新环境 id，旧会话不会跟随 |
 | <code>workspace_restore</code> | 重建工作区并重新 attach 会话 | <code>archiveId</code>；partial 记录可重试 |
-| <code>import</code> | 把归档文件导入为新会话 | 可选恢复工作区文件 |
+| <code>import</code> | 把归档文件导入为新会话 | 可选 <code>workspaceId</code>（未知 id 拒绝），可选主文件夹文件恢复 |
 | <code>archive</code> / <code>unarchive</code> | 切换持久归档状态 | 支持批量 id |
 | <code>delete</code> | 把会话移入回收站 | 需要 <code>confirm: true</code>；可选 <code>removeFiles</code> + 显式 <code>selectedFiles</code>；<code>permanent: true</code> 不可恢复 |
 | <code>migrate</code> | 通过 DSH 官方迁移升级旧日志 | <code>sessionIds</code> 或 <code>all</code>（需 <code>confirm: true</code>） |
-| <code>move</code> | 把会话复制到已有或新建工作区，再把源会话移入回收站 | 需要 <code>confirm: true</code> 与 <code>workspaceId</code>（或 <code>workspacePath</code>/<code>workspaceTitle</code>）；产生新 id；跳过活动/子代理/旧格式 |
+| <code>move</code> | 默认对已有 <code>workspaceId</code> 调整工作区归属；显式 <code>mode: copy</code> 或新 <code>workspacePath</code> 才复制新 id 并把源会话移入回收站 | 需要 <code>confirm: true</code>；归属保留 id/日志/起始目录/环境，仅跳过运行中；复制在目标主目录启动、跟随目标环境，跳过运行中/子代理/旧格式 |
 | <code>compress</code> | 用更小的新 id 副本替换会话，再把源会话移入回收站 | 需要 <code>confirm: true</code>；<code>mode: compact</code> / <code>compressed</code>；源在回收站可恢复 |
 | <code>trash_list</code> | 列出回收站操作、大小与能否恢复 | 只读 |
 | <code>trash_restore</code> | 把操作的会话移回工作区 | <code>operationId</code>；可选 <code>sessionIds</code> 子集 |
@@ -263,10 +274,10 @@ dsh-session-kit 为 DeepSeek Harness（DSH）增加一个 **会话管理（Sessi
 
 ~~~bash
 # 从 GitHub 安装（建议固定 release tag）
-dsh plugin --profile web add github:czr-chu/dsh-session-kit#v0.16.0
+dsh plugin --profile web add github:czr-chu/dsh-session-kit#v0.17.0
 
 # 或直接从 GitHub Release 的 tgz 安装
-# dsh plugin --profile web add 'https://github.com/czr-chu/dsh-session-kit/releases/download/v0.16.0/dsh-session-kit-0.16.0.tgz'
+# dsh plugin --profile web add 'https://github.com/czr-chu/dsh-session-kit/releases/download/v0.17.0/dsh-session-kit-0.17.0.tgz'
 
 # 从本地 checkout 安装（便于迭代）
 dsh plugin --profile web add ~/src/dsh-session-kit
@@ -279,7 +290,7 @@ dsh plugin --profile web list --depth 0
 一行。
 
 桌面版/Web 的 **插件 → 添加插件** 对话框可直接输入 GitHub 仓库地址
-（`https://github.com/czr-chu/dsh-session-kit#v0.16.0`）、Release 的 `.tgz`
+（`https://github.com/czr-chu/dsh-session-kit#v0.17.0`）、Release 的 `.tgz`
 直链，或绝对本地目录。仓库是公开的，Git 安装不需要 GitHub token；完整说明见
 [docs/install.md](docs/install.md)。
 
@@ -294,8 +305,8 @@ DSH 版本不满足时会通过 <code>engines.dsh</code> 在安装阶段被拒�
 1. **打开面板。** 重启 <code>dsh web</code> 并刷新页面后，点侧边栏 **Session manager**。
    列表按工作区分组，可用搜索框和全部/活动/已归档筛选。
 2. **备份一个或多个工作区。** 在 **Workspace backup** 卡片勾选工作区（或**全选工作区**），
-   点 **Back up workspace**。每个工作区各自一个 ZIP，包含其全部主会话与整棵文件树；
-   面板会逐条报告文件名与每个工作区的失败。
+   点 **Back up workspace**。每个工作区各自一个 ZIP，包含其全部主会话（完整日志）与**主文件夹**；
+   其他环境文件夹会提示未包含；面板会逐条报告文件名与每个工作区的失败。
 3. **导出选中会话（可选）。** 勾选会话，在 Export 卡片选择 **精简**、**压缩** 或 **全量**，点
    **Export selected**；浏览器会下载 ZIP（agent 工具则写到
    <code>$DSH_HOME/session-kit/exports/</code>）。
@@ -304,8 +315,9 @@ DSH 版本不满足时会通过 <code>engines.dsh</code> 在安装阶段被拒�
    导入的对话会成为新会话，不会覆盖已有会话。
 5. **管理。** 用行内操作归档/恢复或删除。删除会移入回收站；删除对话框同时提供实验性的
    相关文件选择，以及独立的永久删除二次确认。工具列底部的**回收站**卡片列出删除操作，
-   可恢复或永久清理。**迁移到工作区**会把选中会话复制到另一个工作区，并把源会话
-   移入回收站；**工作区归档**卡片可以把整个项目收起来，之后从其他工作区恢复。
+   可恢复或永久清理。**移动到工作区**对已有工作区默认只调整归属（保留会话 id、日志和文件夹）；
+   选择 **复制到工作区** 才会生成新 id、写入目标主目录/环境并把源会话移入回收站。
+   **归档会话并移除工作区**会写 Session Kit 重建记录；重建会换新环境 id，旧会话不会自动跟随。
 6. **升级旧格式。** 带旧格式徽标的行可以单条或批量通过 DSH 官方迁移升级，旧代际文件保留。
 7. **导入 DeepSeek 分享。** 在 Import 卡片切到 **DeepSeek share**，粘贴链接或 id，
    选择工作区后导入。
@@ -327,10 +339,10 @@ session-kit-<count>-sessions-<timestamp>.zip
 ├── attachments/
 │   ├── media/<attachmentId>.<ext>
 │   └── files/<prefix>/<digest>/<name>
-└── workspaces/<encoded-workspace>/...    # 可选：整棵工作区树
+└── workspaces/<encoded-workspace>/...    # 可选：主文件夹树
 ~~~
 
-整个工作区的归档记录不在 ZIP 里：
+Session Kit 工作区重建记录不在 ZIP 里：
 
 ~~~text
 $DSH_HOME/session-kit-workspace-archive/<archiveId>/
@@ -356,7 +368,7 @@ $DSH_HOME/session-kit-trash/<timestamp>/
 | <code>maxImportBytes</code> | 512 MiB | 单次导入归档大小上限 |
 | <code>maxExportBytes</code> | 1 GiB | 单次导出归档大小上限 |
 | <code>includeAttachments</code> | <code>true</code> | 默认导出引用的附件 |
-| <code>includeWorkspaceFiles</code> | <code>true</code>（bundle） | 默认整树导出工作区文件 |
+| <code>includeWorkspaceFiles</code> | <code>true</code>（bundle） | 默认导出跟随环境的主文件夹文件 |
 | <code>includeSubagents</code> | <code>false</code> | 默认是否导出子代理日志 |
 | <code>restoreWorkspaceFiles</code> | <code>true</code>（bundle） | 默认在导入时恢复工作区文件 |
 | <code>workspaceExclude</code> | <code>[]</code> | 追加排除的目录名/模式 |
@@ -365,7 +377,7 @@ $DSH_HOME/session-kit-trash/<timestamp>/
 | <code>defaultMode</code> | <code>compact</code> | 调用方未指定时使用的导出模式：<code>full</code>、<code>compact</code> 或 <code>compressed</code> |
 
 插件导出标准 schema 的 `Config`：未知 key 或类型错误会在启动时直接失败，而不是静默回退默认值。
-批量上限：管理操作每请求最多 500 个 id，格式迁移/工作区迁移/文件预览/会话详情 100 个 id，
+批量上限：管理操作每请求最多 500 个 id，格式迁移/工作区移动/文件预览/会话详情 100 个 id，
 单次工作区备份最多 20 个工作区，
 单次删除最多勾选 5000 个文件。
 
@@ -413,18 +425,21 @@ $DSH_HOME/session-kit-trash/<timestamp>/
   需要字节级备份请用全量导出。
 - 子代理日志永远不会被导入；导入的会话没有 parent/seed 血缘。删除父会话时保留下来的
   fork/seeded 子会话会变成独立会话。
-- 工作区导出目前打包**整棵**工作区树（带上述排除项）；尚未实现按会话只导出 touched files，
-  逐文件勾选只存在于删除流程。
+- 工作区备份/导出目前只打包工作区/环境的**主文件夹**（带上述排除项）；其他环境文件夹不包含。
+  尚未实现多根备份、按会话只导出 touched files；逐文件勾选只存在于删除流程。
 - 一次备份多个工作区会产生多个 ZIP，浏览器可能弹出“允许多个下载”的提示；批量不是原子的。
 - 大工作区受 <code>maxExportBytes</code> / <code>workspaceMaxBytes</code> 限制；
   超大文件与超限内容会跳过并 warning。
 - 相关文件推导是近似结果，且标注为实验性。
-- 工作区迁移会产生新会话 id：旧 id 的链接/书签会失效，直到从回收站恢复源会话；
-  子代理转录不复制，批量迁移也不是原子的；新建工作区路径必须已存在且未注册。
+- **复制**移动会产生新会话 id：旧 id 的链接/书签会失效，直到从回收站恢复源会话；子代理转录
+  不复制，批量复制不是原子的。默认的归属调整保留 id 和日志，但它是两步写入；中途失败可能
+  留下未分组会话。新建工作区路径必须已存在，且不能是已有工作区的主目录。
 - 会话压缩会产生新会话 id，并把源会话移入回收站；`compact` 丢弃工具/过程，`compressed`
   清空流式增量并截断超长输出，两者都不能原地恢复，必须从回收站恢复源会话。
-- 归档工作区不复制也不删除文件：它归档成员会话并移除注册。恢复通常会在同一路径
-  创建新的工作区 id；归档当前正在使用的工作区会让 DSH 离开它，直到打开另一个工作区。
+- 删除工作区会移除注册及环境记录，不删目录和日志。Session Kit 的**归档会话并移除工作区**
+  在归档会话并写重建记录后也走同一步。重建会创建新环境 id；旧会话仍指向旧环境，不会获得
+  恢复后的额外文件夹。移除当前使用中的工作区会让 DSH 离开它；从侧边栏重新打开 Session
+  manager 即可。若多个工作区共享主目录，重建会拒绝而不是猜测。
 - 永久删除没有回滚，也没有回收站副本。
 - 官方格式迁移可能拒绝某份旧日志；插件会报告拒绝原因并保持源文件不变。
 - 分享导入需要访问 <code>chat.deepseek.com</code>；私有或已删除的分享会失败，
@@ -451,10 +466,10 @@ npm test
 node --import tsx/esm --test dsh-session-kit/test/*.test.mjs
 ~~~
 
-预期：**411 个测试**，其中 9 个真实后端用例在纯 <code>node --test</code> 下 skip
+预期：**438 个测试**，其中 9 个真实后端用例在纯 <code>node --test</code> 下 skip
 （在通过 <code>tsx</code> 使用 DSH checkout 时会运行）。覆盖会话列表/读取、
 compact 构建、工作区文件收集与敏感排除、归档构建/导入（含 zip-slip 与 sha256 校验）、
-归档/回收站/永久删除语义、工作区迁移、多工作区备份、整个工作区归档/恢复、官方格式迁移，以及分享链接的规范化/构建/导入
+归档/回收站/永久删除语义、工作区移动（归属/复制）、多工作区备份、工作区重建记录、官方格式迁移，以及分享链接的规范化/构建/导入
 （可用时对真实本地 JSONL 后端验证）。
 
 项目文档：[插件规范符合性](docs/plugin-conformance.md) · [工作区备份](docs/workspace-backup.md) · [隐私审计](docs/privacy.md) · [架构](docs/architecture.md) · [安装与升级](docs/install.md) · [市场上架](docs/market-listing.md) ·

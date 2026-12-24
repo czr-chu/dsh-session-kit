@@ -1,6 +1,6 @@
 # Public-release self-assessment
 
-Self-check for dsh-session-kit <code>0.16.0</code> (2026-12-24). The check was
+Self-check for dsh-session-kit <code>0.17.0</code> (2026-12-24). The check was
 code-and-test plus limited real <code>dsh web</code> spot checks; no live
 DeepSeek share API call and no real cross-machine restore. Evidence is marked
 by source:
@@ -68,7 +68,7 @@ From the plugin directory:
 node --test test/*.test.mjs
 ~~~
 
-Result: **411 tests, 402 passed, 0 failed, 9 skipped** (plain Node v24.18.0,
+Result: **438 tests, 429 passed, 0 failed, 9 skipped** (plain Node v24.18.0,
 about 0.39 s). The nine skips are guarded tests that need a DSH repository
 checkout through <code>tsx</code>: compact-log product replay, two real JSONL
 persistence import cases, a real released v3 migration fixture, and the
@@ -80,15 +80,27 @@ From a DSH repository checkout:
 node --import tsx/esm --test dsh-session-kit/test/*.test.mjs
 ~~~
 
-Result: **411/411 passed, 0 skipped, 0 failed** (about 1.5 s). This run includes
+Result: **438/438 passed, 0 skipped, 0 failed** (about 1.5 s). This run includes
 the real persistence backend and product replay checks.
 
 Other checks: <code>node --check</code> passes for <code>index.js</code>,
 <code>src/client/index.js</code> and all <code>lib/*.js</code>; locale and package JSON
-parse; <code>npm pack --dry-run</code> reports 76 files, about 566 kB tarball (includes the README screenshot and the new decision record)
+parse; <code>npm pack --dry-run</code> reports 77 files, about 588.5 kB tarball (includes the README screenshot and decision records 0014–0015)
 
 ### 3.2 Real-backend and end-to-end evidence
 
+- **[本次运行 2026-12-24]** On the running DSH **0.4.0-alpha.1** desktop profile the
+  reloaded 0.17.0 bundle listed 11 workspaces / 18 sessions with the new
+  `session_kit list` format (workspace id, main directory, extra-folder count and
+  each session's workspace). A scratch session imported with an explicit
+  `workspaceId` kept the same id through a default membership-only move
+  (`default-workspace` → `Z72` → `default-workspace`), then was permanently
+  deleted; the baseline 11/18 count was restored and scratch export artifacts
+  removed. A second scratch import with only `workspaceId=Z72` (no explicit
+  cwd) started in Z72's main directory, confirming the caller-cwd override
+  fix; it was then permanently deleted. UI dialog rendering was not
+  browser-driven for this check; client build, static guards and contract
+  tests cover it.
 - **[本次运行]** A fresh disposable profile on DSH 0.2.1-rc.3 accepted
   <code>dsh plugin --profile web add link:...</code> (bundle auto-selected),
   booted, served <code>/session-kit/info</code>, and loaded the client panel
@@ -195,10 +207,10 @@ The full matrix is in <code>docs/feature-matrix.md</code>. Summary:
 - **Stable core**: session listing, archive/restore, delete-to-trash, full and
   compact export, attachments, import as new sessions, legacy migration through
   the official chain, and the HTTP route/tool surface.
-- **Stable with documented limits**: whole-workspace export (whole tree, size
-  caps, in-memory ZIP), permanent delete (irreversible, no rollback), legacy
-  migration (official refusals are honoured), share import (public links only,
-  network path mocked in tests).
+- **Stable with documented limits**: workspace backup (main folder only, full
+  logs, size caps, in-memory ZIP), permanent delete (irreversible, no rollback),
+  legacy migration (official refusals are honoured), share import (public links
+  only, network path mocked in tests).
 - **Experimental**: derived related files for deletion — approximation, shared
   files and sensitive files may be affected, explicit second confirmation.
 - **Limited by missing client automation**: the browser panel has no
@@ -261,8 +273,10 @@ The full matrix is in <code>docs/feature-matrix.md</code>. Summary:
     response cap (<code>lib/deepseek-share.js</code>). Private/deleted
     shares fail, API changes can break the mapping, and tests always mock the
     network.
-12. **Workspace export packs the whole tree.** The checked-file selection exists
-    only for deletion; a per-session touched-files export is future work. Large
+12. **Workspace backup/export packs the main folder only.** Extra environment
+    folders are not included (the manifest records the resource list and the UI
+    warns). The checked-file selection exists only for deletion; a per-session
+    touched-files export and multi-root backup are future work. Large
     workspaces are limited by <code>maxExportBytes</code>/
     <code>workspaceMaxBytes</code> and by the in-memory build.
 13. **Archive building is in memory.** <code>lib/export.js</code> builds

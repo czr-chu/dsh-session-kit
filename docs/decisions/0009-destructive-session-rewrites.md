@@ -1,5 +1,7 @@
 # 0009 — Destructive session rewrites: workspace move and compression
 
+> 0.17.0 起 move 默认是归属调整（`mode:"regroup"`），不再总是重写新日志；旧的 cwd 绑定描述仅适用于 0.3 / 显式 copy 模式。详见 [0015](0015-dsh-0.4-move-and-backup-honesty.md)。
+
 
 > 活动判定已由 [0011](0011-live-is-not-active.md) 修订：`live` 只是进程驻留，不再阻止迁移/压缩；只有真实运行工作才跳过。
 

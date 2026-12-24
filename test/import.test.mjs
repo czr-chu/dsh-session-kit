@@ -17,6 +17,7 @@ import test from 'node:test'
 import { buildArchive } from '../lib/export.js'
 import { serializeSessionLog } from '../lib/format.js'
 import { importArchive, readImportFile } from '../lib/import.js'
+import { attachToWorkspace } from '../lib/sessions.js'
 import { readZipEntries, writeZipEntries } from '../lib/zip.js'
 
 const IMAGE_ID = 'img-old'
@@ -260,7 +261,10 @@ test('imports a plugin archive as a fresh standalone session with rewritten mark
   const built = await buildPluginZip()
   const persistence = makePersistence()
   const attachments = makeRestoreAttachments()
-  const deps = makeImportDeps({ persistence, attachments })
+  const registry = {
+    get: (id) => (id === 'ws-9' ? { id: 'ws-9', path: '/target/ws' } : undefined),
+  }
+  const deps = makeImportDeps({ persistence, attachments, registry })
   const result = await importArchive({}, { buffer: built.data, cwd: '/target/ws', workspaceId: 'ws-9', deps })
 
   assert.equal(result.sessions.length, 1)
@@ -301,6 +305,154 @@ test('imports a plugin archive as a fresh standalone session with rewritten mark
     [0, 1, 2, 3, 4, 5],
   )
   assert.equal(attachments.saved.length, 2)
+})
+
+test('rejects an explicit workspaceId the registry cannot resolve before writing anything', async () => {
+  const persistence = makePersistence()
+  const writes = { written: [] }
+  const lookupCalls = []
+  const registry = {
+    get(id) {
+      lookupCalls.push(['get', id])
+      return undefined
+    },
+    async resolveByPath(path) {
+      lookupCalls.push(['resolveByPath', path])
+      return { id: 'ws-decoy', defaultEnvironmentId: 'env-decoy', path }
+    },
+    async findByMainDirectory(path) {
+      lookupCalls.push(['findByMainDirectory', path])
+      return []
+    },
+  }
+  const deps = makeImportDeps({ persistence, attachments: undefined, registry, writes })
+  const log = Buffer.from(
+    serializeSessionLog(makeHeader('src-missing-ws'), [
+      { type: 'turn/start', seq: 0, time: 10, data: { turn: 1 } },
+      { type: 'turn/end', seq: 1, time: 11, data: { turn: 1, reason: { kind: 'completed' } } },
+    ]),
+    'utf8',
+  )
+
+  await assert.rejects(
+    () => importArchive({}, { buffer: log, cwd: '/target/ws', workspaceId: 'ws-missing', deps }),
+    (error) => error.code === 'workspace-not-found' && /ws-missing/u.test(error.message),
+  )
+
+  assert.deepEqual(writes.written, [])
+  assert.equal(persistence.sessions.size, 0)
+  assert.deepEqual(lookupCalls, [['get', 'ws-missing']], 'no cwd workspace or environment fallback happens')
+
+  const noRegistry = makeImportDeps({ persistence: makePersistence(), attachments: undefined })
+  await assert.rejects(
+    () => importArchive({}, { buffer: log, cwd: '/target/ws', workspaceId: 'ws-missing', deps: noRegistry }),
+    (error) => error.code === 'workspace-not-found',
+  )
+  const throwing = makeImportDeps({
+    persistence: makePersistence(),
+    attachments: undefined,
+    registry: {
+      get() {
+        throw new Error('registry exploded')
+      },
+    },
+  })
+  await assert.rejects(
+    () => importArchive({}, { buffer: log, cwd: '/target/ws', workspaceId: 'ws-missing', deps: throwing }),
+    (error) => error.code === 'workspace-not-found' && /registry exploded/u.test(error.message),
+  )
+})
+
+test('import without workspaceId leaves an ambiguous cwd ungrouped and keeps the source environment', async () => {
+  const workspaceA = {
+    id: 'ws-a',
+    path: '/target/ws',
+    defaultEnvironmentId: 'env-a',
+  }
+  const workspaceB = {
+    id: 'ws-b',
+    path: '/target/ws',
+    defaultEnvironmentId: 'env-b',
+  }
+  const registry = {
+    get: () => undefined,
+    async findByMainDirectory(path) {
+      return path === '/target/ws' ? [workspaceA, workspaceB] : []
+    },
+    async resolveByPath() {
+      throw new Error('resolveByPath must not be used')
+    },
+  }
+  const ctx = { get: (name) => (name === 'workspaceRegistry' ? registry : undefined) }
+  const persistence = makePersistence()
+  const writes = { written: [] }
+  const deps = makeImportDeps({ persistence, attachments: undefined, registry, writes })
+  const sourceId = 'src-ambiguous-cwd'
+  const events = [
+    { type: 'environment/change', seq: 0, time: 9, data: { id: 'env-source', keep: 'yes' } },
+    { type: 'turn/start', seq: 1, time: 10, data: { turn: 1 } },
+    { type: 'turn/end', seq: 2, time: 11, data: { turn: 1, reason: { kind: 'completed' } } },
+  ]
+  const log = Buffer.from(serializeSessionLog(makeHeader(sourceId), events), 'utf8')
+
+  const result = await importArchive(ctx, { buffer: log, cwd: '/target/ws', deps })
+
+  assert.equal(result.sessions.length, 1)
+  assert.equal(deps.calls.attached, undefined, 'an ambiguous cwd never reaches attachment')
+  assert.equal(writes.written.length, 1)
+  assert.equal(writes.written[0].header.cwd, '/target/ws')
+  assert.deepEqual(writes.written[0].events[0].data, { id: 'env-source', keep: 'yes' })
+  assert.equal(
+    result.sessions[0].warnings.some((warning) => warning.includes('2 个工作区')),
+    true,
+  )
+  assert.equal(
+    result.warnings.some((warning) => warning.includes('无法确定目标工作区环境')),
+    true,
+  )
+})
+
+test('import without workspaceId follows a unique cwd workspace and its default environment', async () => {
+  const attached = []
+  const workspace = {
+    id: 'ws-a',
+    path: '/target/ws',
+    defaultEnvironmentId: 'env-a',
+    async attachSession(id) {
+      attached.push(id)
+    },
+  }
+  const registry = {
+    get: () => undefined,
+    async findByMainDirectory(path) {
+      return path === '/target/ws' ? [workspace] : []
+    },
+    async resolveByPath() {
+      throw new Error('resolveByPath must not be used')
+    },
+  }
+  const ctx = { get: (name) => (name === 'workspaceRegistry' ? registry : undefined) }
+  const persistence = makePersistence()
+  const writes = { written: [] }
+  const deps = makeImportDeps({ persistence, attachments: undefined, registry, writes })
+  deps.attachToWorkspace = (helperCtx, target) => attachToWorkspace(helperCtx, target)
+  const sourceId = 'src-unique-cwd'
+  const events = [
+    { type: 'environment/change', seq: 0, time: 9, data: { id: 'env-source', keep: 'yes' } },
+    { type: 'turn/start', seq: 1, time: 10, data: { turn: 1 } },
+    { type: 'turn/end', seq: 2, time: 11, data: { turn: 1, reason: { kind: 'completed' } } },
+  ]
+  const log = Buffer.from(serializeSessionLog(makeHeader(sourceId), events), 'utf8')
+
+  const result = await importArchive(ctx, { buffer: log, cwd: '/target/ws', deps })
+
+  assert.equal(result.sessions.length, 1)
+  assert.deepEqual(attached, [result.sessions[0].sessionId])
+  assert.deepEqual(writes.written[0].events[0].data, { id: 'env-a', keep: 'yes' })
+  assert.equal(
+    result.warnings.some((warning) => warning.includes('无法确定目标工作区环境')),
+    false,
+  )
 })
 
 test('imports a compact archive and reports the compact mode', async () => {

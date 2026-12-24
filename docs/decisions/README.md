@@ -33,3 +33,4 @@ Template: [change-documentation.md §3](../change-documentation.md#3-decision-re
 | 0012 | [DSH 0.3 适配与列表/读取性能优化](0012-dsh-0.3-adaptation-and-performance.md) | 已采纳 | `package.json`, `lib/sessions.js`, `lib/export.js`, `lib/attachment-report.js`, tests |
 | 0013 | [DSH 0.3 WebServer 准入取代 Connection.requestRejection](0013-dsh-0.3-route-admission.md) | 已采纳 | `index.js`, `test/index-export.test.mjs`, `docs/architecture.md` |
 | 0014 | [DSH 0.4 工作区环境与官方能力委派](0014-dsh-0.4-workspaces-and-official-apis.md) | 已采纳 | `package.json`, `lib/*.js`, `index.js`, `src/client/index.js`, tests, docs |
+| 0015 | [DSH 0.4：归属优先的移动，以及备份/归档的诚实契约](0015-dsh-0.4-move-and-backup-honesty.md) | 已采纳 | `lib/move.js`, `lib/import.js`, `lib/compact.js`, `lib/compress.js`, `lib/export.js`, `lib/session-files.js`, `lib/manage.js`, `lib/workspace-archive.js`, `lib/trash.js`, `lib/sessions.js`, `index.js`, `src/client/index.js`, `src/client/guards.js`, tests, docs |

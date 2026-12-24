@@ -204,7 +204,7 @@ test('/export-workspace streams a workspace ZIP with the expected headers', asyn
   assert.equal(harness.state.backupCalls.length, 1)
   assert.deepEqual(harness.state.backupCalls[0], {
     workspaceId: 'ws-1',
-    mode: 'compact',
+    mode: 'full',
     includeAttachments: true,
     includeSubagents: false,
     workspaceExclude: [],
@@ -244,10 +244,10 @@ test('/export-workspace forwards body overrides and configured limits', async ()
   })
 })
 
-test('/export-workspace defaults mode to the configured default', async () => {
-  const compact = createHarness()
+test('/export-workspace defaults to full regardless of the general export mode', async () => {
+  const compact = createHarness({ config: { defaultMode: 'compact' } })
   await compact.call(jsonRequest('/session-kit/export-workspace', { workspaceId: 'ws-1' }))
-  assert.equal(compact.state.backupCalls[0].mode, 'compact')
+  assert.equal(compact.state.backupCalls[0].mode, 'full')
 
   const full = createHarness({ config: { defaultMode: 'full' } })
   await full.call(jsonRequest('/session-kit/export-workspace', { workspaceId: 'ws-1' }))
@@ -343,7 +343,7 @@ test('the export_workspace tool writes the archive and summarises the workspace'
     assert.deepEqual(await readFile(path), DEFAULT_BACKUP.data)
     assert.deepEqual(harness.state.backupCalls[0], {
       workspaceId: 'ws-1',
-      mode: 'compact',
+      mode: 'full',
       includeAttachments: true,
       includeSubagents: false,
       workspaceExclude: [],

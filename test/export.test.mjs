@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 
+import { compactSession } from '../lib/compact.js'
 import { buildArchive, defaultExportDirectory } from '../lib/export.js'
 import { parseSessionLog, safeSessionIdSegment, serializeSessionLog } from '../lib/format.js'
 import { readZipEntries } from '../lib/zip.js'
@@ -773,6 +774,191 @@ test('DSH 0.4 export follows the environment a session recorded, not only its wo
     assert.equal(workspaceFiles.calls[0].root, rootB)
     assert.ok(built.warnings.some((warning) => warning.includes('跟随环境 env-b')))
     assert.ok(built.warnings.some((warning) => warning.includes('附加目录') && warning.includes('未包含')))
+  } finally {
+    await rm(rootA, { recursive: true, force: true })
+    await rm(rootB, { recursive: true, force: true })
+  }
+})
+
+test('DSH 0.4 compact export resolves the workspace-file root from the SOURCE environment even when compact drops it', async () => {
+  const rootA = await makeWorkspaceTree()
+  const rootB = await makeWorkspaceTree()
+  try {
+    const events = [
+      { type: 'environment/change', seq: 0, time: 9, data: { id: 'env-b' } },
+      { type: 'turn/start', seq: 1, time: 10, data: { turn: 1 } },
+      { type: 'turn/end', seq: 2, time: 12, data: { turn: 1, reason: { kind: 'completed' } } },
+    ]
+    // A transform that drops environment events entirely (the compact spine
+    // before this fix) must not change which tree is packed.
+    const compactSession = ({ header }) => ({
+      header: { ...header, isSeeded: false },
+      events: [
+        {
+          type: 'user/message',
+          seq: 0,
+          time: 10,
+          data: { role: 'user', id: 'm1', source: { kind: 'user' }, content: [{ type: 'text', text: 'hi' }] },
+          surfaceOp: 'append',
+        },
+        {
+          type: 'assistant/message',
+          seq: 1,
+          time: 11,
+          data: {
+            turn: 1,
+            step: 1,
+            message: {
+              role: 'assistant',
+              id: 'm2',
+              source: { kind: 'model', provider: 'p', model: 'm' },
+              content: [{ type: 'text', text: 'ok' }],
+            },
+            stream: [],
+          },
+          surfaceOp: 'append',
+        },
+      ],
+    })
+    const workspaceFiles = makeWorkspaceFiles({ root: rootB })
+    const deps = workspaceDeps({
+      docs: { s1: makeDoc('s1', { events }) },
+      indexEntries: [{ id: 's1', cwd: rootA, workspaceId: 'ws1' }],
+      workspaceFiles,
+      workspaces: [
+        {
+          workspaceId: 'ws1',
+          path: rootA,
+          defaultEnvironmentId: 'env-a',
+          directories: [rootA, join(rootA, 'extra')],
+          sessionIds: ['s1'],
+        },
+      ],
+    })
+    deps.compactSession = compactSession
+    const registry = {
+      environments: {
+        get: (id) =>
+          id === 'env-b'
+            ? {
+                resources: [
+                  { kind: 'dir', path: rootB },
+                  { kind: 'dir', path: join(rootB, 'extra') },
+                ],
+              }
+            : undefined,
+      },
+    }
+    const baseServicesOf = deps.servicesOf
+    deps.servicesOf = () => ({ ...baseServicesOf(), workspaceRegistry: registry })
+
+    const built = await buildArchive(
+      {},
+      { sessionIds: ['s1'], mode: 'compact', includeWorkspaceFiles: true, deps, now: 1730000000000 },
+    )
+
+    assert.equal(workspaceFiles.calls[0].root, rootB, 'the source environment main directory is packed')
+    assert.equal(built.workspaceCount, 1)
+    assert.deepEqual(built.manifest.workspaces[0].sessionIds, ['s1'])
+    assert.ok(built.warnings.some((warning) => warning.includes('跟随环境 env-b')))
+    const compactLog = Buffer.from(entryMap(built.data).get('sessions/s1/session.compact.v4.jsonl')).toString('utf8')
+    assert.equal(
+      parseSessionLog(compactLog).events.some((event) => event.type === 'environment/change'),
+      false,
+      'the transform really dropped the environment event',
+    )
+  } finally {
+    await rm(rootA, { recursive: true, force: true })
+    await rm(rootB, { recursive: true, force: true })
+  }
+})
+
+test('DSH 0.4 compact export of a regrouped session packs the source environment main directory', async () => {
+  const rootA = await makeWorkspaceTree()
+  const rootB = await makeWorkspaceTree()
+  try {
+    const events = [
+      { type: 'environment/change', seq: 0, time: 9, data: { id: 'env-b', keep: 'yes' } },
+      { type: 'turn/start', seq: 1, time: 10, data: { turn: 1 } },
+      { type: 'step/start', seq: 2, time: 11, data: { turn: 1, step: 1 } },
+      {
+        type: 'user/message',
+        seq: 3,
+        time: 12,
+        data: { role: 'user', id: 'm1', source: { kind: 'user' }, content: [{ type: 'text', text: 'hi' }] },
+        surfaceOp: 'append',
+      },
+      {
+        type: 'assistant/message',
+        seq: 4,
+        time: 13,
+        data: {
+          turn: 1,
+          step: 1,
+          message: {
+            role: 'assistant',
+            id: 'm2',
+            source: { kind: 'model', provider: 'p', model: 'm' },
+            content: [{ type: 'text', text: 'ok' }],
+          },
+          stream: [],
+        },
+        surfaceOp: 'append',
+      },
+      { type: 'step/end', seq: 5, time: 14, data: { turn: 1, step: 1 } },
+      { type: 'turn/end', seq: 6, time: 15, data: { turn: 1, reason: { kind: 'completed' } } },
+    ]
+    const workspaceFiles = makeWorkspaceFiles({ root: rootB })
+    const deps = workspaceDeps({
+      docs: { s1: makeDoc('s1', { events }) },
+      indexEntries: [{ id: 's1', cwd: rootA, workspaceId: 'ws1' }],
+      workspaceFiles,
+      workspaces: [
+        {
+          workspaceId: 'ws1',
+          path: rootA,
+          defaultEnvironmentId: 'env-a',
+          directories: [rootA, join(rootA, 'extra')],
+          sessionIds: ['s1'],
+        },
+      ],
+    })
+    deps.compactSession = compactSession
+    const registry = {
+      environments: {
+        get: (id) =>
+          id === 'env-b'
+            ? {
+                resources: [
+                  { kind: 'dir', path: rootB },
+                  { kind: 'dir', path: join(rootB, 'extra') },
+                ],
+              }
+            : undefined,
+      },
+    }
+    const baseServicesOf = deps.servicesOf
+    deps.servicesOf = () => ({ ...baseServicesOf(), workspaceRegistry: registry })
+
+    const built = await buildArchive(
+      {},
+      { sessionIds: ['s1'], mode: 'compact', includeWorkspaceFiles: true, deps, now: 1730000000000 },
+    )
+
+    assert.equal(workspaceFiles.calls[0].root, rootB, 'the source environment main directory is packed')
+    assert.ok(built.warnings.some((warning) => warning.includes('跟随环境 env-b')))
+    const parsed = parseSessionLog(
+      Buffer.from(entryMap(built.data).get('sessions/s1/session.compact.v4.jsonl')).toString('utf8'),
+    )
+    assert.deepEqual(
+      parsed.events.filter((event) => event.type === 'environment/change').map((event) => event.data),
+      [{ id: 'env-b', keep: 'yes' }],
+      'the real compact transform keeps the followed environment in the exported log',
+    )
+    assert.equal(
+      parsed.events.find((event) => ['system/message', 'user/message', 'assistant/message'].includes(event.type)).type,
+      'system/message',
+    )
   } finally {
     await rm(rootA, { recursive: true, force: true })
     await rm(rootB, { recursive: true, force: true })

@@ -12,6 +12,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { apply } from '../index.js'
+import { SessionPortFormatError } from '../lib/format.js'
 
 function makeResponse() {
   const res = {
@@ -77,7 +78,9 @@ function createHarness(options = {}) {
     },
     async restoreWorkspace(ctx, restoreOptions) {
       state.calls.push(['restore', restoreOptions])
-      return options.restore ?? RESTORE_OUTCOME
+      return typeof options.restore === 'function'
+        ? options.restore(restoreOptions)
+        : (options.restore ?? RESTORE_OUTCOME)
     },
   }
   const webServer = {
@@ -225,14 +228,14 @@ test('the tool exposes all three actions and summarizes the Chinese results', as
   assert.match(harness.state.tool.parameters.properties.confirm.description, /workspace_archive: must be true/u)
 
   const listed = await harness.state.tool.execute({ action: 'workspace_archive_list' }, {})
-  assert.match(listed, /工作区归档：1 个/u)
+  assert.match(listed, /Session Kit 重建记录：1 个/u)
   assert.match(listed, /「Demo」/u)
 
   const archived = await harness.state.tool.execute(
     { action: 'workspace_archive', workspaceId: 'ws-1', confirm: true },
     {},
   )
-  assert.match(archived, /已归档整个工作区「Demo」/u)
+  assert.match(archived, /已归档会话并移除工作区「Demo」/u)
   assert.match(archived, /workspace_restore archiveId=20261114-ws-1-abc12345/u)
 
   const restored = await harness.state.tool.execute(
@@ -241,7 +244,7 @@ test('the tool exposes all three actions and summarizes the Chinese results', as
   )
   assert.match(restored, /已重建工作区「Demo」/u)
   assert.match(restored, /attach 2 个会话/u)
-  assert.match(restored, /归档记录已清理/u)
+  assert.match(restored, /重建记录已清理/u)
 })
 
 test('the tool refuses missing confirm, workspace and archiveId', async () => {
@@ -258,4 +261,18 @@ test('the tool refuses missing confirm, workspace and archiveId', async () => {
     () => harness.state.tool.execute({ action: 'workspace_restore' }, {}),
     /workspace_restore 需要 archiveId/u,
   )
+})
+
+test('workspace-restore maps shared main-directory ambiguity to 409', async () => {
+  const harness = createHarness({
+    restore: () => {
+      throw new SessionPortFormatError('workspace-ambiguous', '多个工作区共享主目录，拒绝自动复用')
+    },
+  })
+  const res = await harness.call(
+    jsonRequest('POST', '/session-kit/workspace-restore', { archiveId: 'ambiguous-archive' }),
+  )
+  assert.equal(res.statusCode, 409)
+  assert.equal(jsonBody(res).code, 'workspace-ambiguous')
+  assert.match(jsonBody(res).message, /共享主目录/u)
 })

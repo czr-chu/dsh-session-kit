@@ -4,11 +4,11 @@
 
 **Session manager, backup, and migration toolkit for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness).**
 
-Version **0.16.0** · public beta · [中文说明](README.zh.md)
+Version **0.17.0** · public beta · [中文说明](README.zh.md)
 
 dsh-session-kit adds a **Session manager** panel and a <code>session_kit</code> agent
-tool to DeepSeek Harness (DSH). It backs up a whole **workspace** (every session
-plus the project files, collected once), exports selected conversations as
+tool to DeepSeek Harness (DSH). It backs up a **workspace** (its sessions plus
+the main-folder tree, collected once), exports selected conversations as
 portable archives, imports them as new sessions on another machine or workspace,
 manages archive state, upgrades old session logs through DSH's official
 migration, and turns public DeepSeek share links into new local conversations.
@@ -25,10 +25,11 @@ storage layout or rewriting session files by hand.
 ## Why dsh-session-kit
 
 - **Back up a project, not guesses.** A workspace is DSH's project unit: one ZIP
-  carries every session in that workspace and its file tree exactly once.
+  carries every main session in that workspace and its main-folder tree exactly
+  once; extra environment folders are reported as not included.
 - **Move conversations between machines.** One ZIP carries sessions, their
-  attachments and, optionally, the workspace trees they ran in. Import creates
-  new sessions and never overwrites existing ones.
+  attachments and, optionally, the main folder of the environment they ran in.
+  Import creates new sessions and never overwrites existing ones.
 - **Keep a usable backup, not a byte dump.** *Compact* export keeps the visible
   conversation — your prompts, image/file blocks and each turn's final answer —
   and drops tool calls, reasoning and streaming deltas. The result is still a
@@ -36,14 +37,17 @@ storage layout or rewriting session files by hand.
 - **Manage sessions where they live.** Archive/unarchive, delete to a trash
   directory with strict path validation, restore or permanently purge a trash
   operation, or (explicitly) erase permanently.
-- **Put a whole project away.** Archive a workspace's sessions and remove only
-  its registration; the directory, logs and files stay put, and restoring
-  recreates the project with the same sessions, title and pinning.
-- **Move a session to another workspace.** On DSH 0.4 a normal move can use the
-  official `detachSession` / `attachSession` pair to change workspace membership
-  while keeping the session id. The copy-and-trash mode remains available when
-  the conversation should be relocated to a new id starting in the target
-  workspace's main directory.
+- **Archive sessions and remove a workspace.** Archive all sessions, write a
+  Session Kit reconstruction record, then remove the workspace registration and
+  its environment record. Files, logs and folders stay put; reconstruction
+  recreates the group with a new environment id and explicitly reports that old
+  sessions do not follow the restored environment.
+- **Move a session to another workspace — membership first.** On DSH 0.4 an
+  existing workspace target defaults to the official `detachSession` /
+  `attachSession` pair: the session id, log, start folder and followed folders
+  stay, and no trash copy is made. Use explicit **Copy to workspace** when the
+  conversation should become a new id starting in the target workspace's main
+  folder and following its environment.
 - **Upgrade old logs the official way.** Legacy sessions are upgraded through
   DSH's own migration chain; the old generation is retained and refusals are
   reported instead of forced.
@@ -55,15 +59,19 @@ storage layout or rewriting session files by hand.
 ### Browse, search, inspect
 
 - Sidebar **Session manager** panel grouped by workspace; search by title, id,
-  cwd or workspace, with the official DSH content search merged for message text; filter all / active / archived; sort by recently updated,
-  created, title or directory; select one, many, or all. Long groups render 25
+  session start folder, workspace folders or workspace title, with the official
+  DSH content search merged for message text; filter all / active / archived;
+  sort by recently updated, created, title or start folder; select one, many, or
+  all. Long groups render 25
   rows at a time with a **show more** button, and the selection bar reports
   selected ids that the current filter hides.
 - The tools column is split into **Export**, **Workspaces**, **Import**,
   **Trash** and **Checks** tabs so it stays short. The selection bar archives
-  sessions; the Workspaces tab archives a whole workspace. Only sessions with
-  running work disable archive/delete/move/compress and explain why; a session
-  that is merely still resident in DSH memory is not treated as active.
+  sessions; the Workspaces tab archives sessions and removes a workspace
+  (Session Kit reconstruction record; see below). Only sessions with running
+  work disable archive/delete/move/compress and explain why; a session that is
+  merely still resident in DSH memory is not treated as active. Legacy logs no
+  longer block membership-only move.
 - Archived sessions stay visible with an **archived** badge and a dimmed row.
 - Subagent transcripts are hidden by default (they can be requested explicitly).
 - Click a row for its **storage size** (all retained generations, lock files
@@ -76,47 +84,57 @@ storage layout or rewriting session files by hand.
 ### Workspace backup (recommended for projects)
 
 - Choose one or more workspaces; each selected workspace is backed up as **its
-  own ZIP** containing all its main sessions + the workspace's main directory
-  tree. Files are collected once per workspace, not per session. If the DSH 0.4
-  environment has additional directories, the backup warns that they are not
-  included; workspace archive preserves their resource list instead.
-- The archive records `manifest.backup` with the workspace id, title and source
-  path; only that root is packed. Sensitive/build/dependency paths and symlinks
-  are excluded with the normal workspace rules.
+  own ZIP** containing all its main sessions and the **main folder** tree. Files
+  are collected once per workspace, not per session. On DSH 0.4 an environment
+  can have additional folders; they are **not included**, and the card and
+  result say so. Workspace archive records, by contrast, keep the full resource
+  list for reconstruction.
+- Workspace backup always writes **full** session logs. Attachments follow the
+  Export card's **Include attachments** option; subagent transcripts are not
+  included. Sensitive/build/dependency paths and symlinks follow the normal
+  workspace rules.
+- The archive records `manifest.backup` with the workspace id, title, main
+  path, environment id and (when there is more than one) resource list; only
+  the main root is packed.
 - Restore through **Import → Archive → Target workspace**, which creates new
-  sessions with the target cwd, attaches them to that workspace, and restores
-  the files without overwriting existing files.
-- This is the intended model when one workspace is one project. Session-level
-  file derivation remains experimental for mixed workspaces.
+  sessions in the target workspace's main folder, retargets them to that
+  workspace's environment, attaches them, and restores files without overwriting
+  existing files. Extra source folders are not restored by this path.
+- This is the intended model when the main folder is the project tree.
+  Session-level file derivation remains experimental for mixed workspaces.
 
-### Archive a whole workspace
+### Archive sessions and remove a workspace
 
-- **Archive whole workspace** archives every session attached to it through
-  DSH 0.4's official `archiveAllSessions`, writes a restore record (including the
-  workspace environment's directory resources), and then removes the workspace
-  **registration only**. The directories, session logs and workspace files stay
-  exactly where they are.
-- Use it when a project is paused but may come back. Deleting a workspace
-  instead leaves its sessions in the unnamed workspace and loses the project
-  grouping; the archive record keeps the title, path, order and each session's
-  prior archived/pinned state.
-- **Restore** recreates or reuses the workspace at the recorded path, restores
-  its environment directories, reattaches the sessions, unarchives only the
-  sessions this archive archived (sessions that were already archived stay
-  archived), restores pinning, and removes the record only when every session
-  was attached. A partial restore keeps the record for a retry. DSH 0.4 never
-  changes a session's recorded `environment/change`; existing sessions restored
-  from an archive keep their old environment id, while sessions created after
-  the restore use the restored environment.
+- **DSH 0.4 has a per-session archive, "Archive all sessions", and a
+  "Delete workspace" action, but no native workspace-level archive.** Session
+  Kit's **Archive sessions & remove workspace** is an explicit composite: it
+  archives every session through `archiveAllSessions`, writes a reconstruction
+  record, then calls `registry.delete` on the workspace. Removing a workspace
+  also deletes its environment record.
+- The directories, session logs and workspace files stay exactly where they
+  are. The record keeps the title, main path, order, full environment resource
+  list and each session's prior archived/pinned state. Restoring recreates or
+  reuses the workspace, replays directory resources, reattaches the sessions in
+  their recorded order, unarchives only the sessions this archive archived, and
+  restores pinning. Missing environment folders or failed attaches keep the
+  record partial for a retry.
+- **Environment-id limit:** DSH 0.4 never changes a session's recorded
+  `environment/change`, and Session Kit has no rebind API. Reconstruction
+  creates a new environment id; existing sessions keep pointing at the old
+  environment and do not gain the restored extra folders. New sessions created
+  after reconstruction use the restored environment.
 - If a session in another workspace still follows this workspace's environment
-  (typical after a `regroup` move), archive is refused before changing anything:
-  DSH deletes that environment with the workspace registration. Move those
-  sessions back or use the copy mode first.
-- An active session aborts the archive and rolls it back. Archiving the
-  workspace you are currently using makes DSH leave it; open Session management
-  from another workspace (or after creating one) to restore the record.
-- This is not a backup: nothing is copied, moved or deleted. Use workspace
-  backup when you need an off-machine ZIP.
+  (typical after a `regroup` move), the operation is refused before changing
+  anything: DSH would delete that environment. Move those sessions back or use
+  copy mode first.
+- An active session aborts the archive and rolls it back. Removing a workspace
+  DSH is currently using makes DSH leave it; reopen **Session manager** from the
+  sidebar to find the reconstruction record. If several workspaces share the
+  main directory, reconstruction refuses with `workspace-ambiguous` instead of
+  picking an existing workspace and changing its title or resources.
+- This is not a backup: no files or session logs are copied, moved or deleted,
+  but the workspace registration and environment record are removed. Use
+  workspace backup when you need an off-machine ZIP.
 
 ### Export selected sessions
 
@@ -135,12 +153,11 @@ storage layout or rewriting session files by hand.
 - **Full** mode: the complete event log and the attachments it references.
 - One ZIP can contain many selected sessions; each session is its own folder
   with a per-session <code>meta.json</code>.
-- **Optional workspace trees**: include the whole workspace of the selected
-  conversations. On DSH 0.4 the tree follows the session's last
-  `environment/change` (falling back to its workspace default), and extra
-  environment directories are reported as not included. Dependency/build
-  directories, credential-shaped files and symlinks are excluded; oversized
-  files and cap violations are skipped with warnings.
+- **Optional workspace files**: include the **main folder** of the environment
+  each selected session follows (its last `environment/change`, falling back to
+  its workspace default). Extra environment folders are reported as not
+  included. Dependency/build directories, credential-shaped files and symlinks
+  are excluded; oversized files and cap violations are skipped with warnings.
 - Top-level <code>manifest.json</code> with sha256 checksums, plus an archive
   <code>README.md</code> that explains the layout.
 
@@ -177,8 +194,10 @@ storage layout or rewriting session files by hand.
 - **Delete is a move, not an erase.** The session directory and its
   <code>origin: 'subagent'</code> descendants move to
   <code>$DSH_HOME/session-kit-trash/&lt;timestamp&gt;/</code>. User-visible
-  fork/seeded children are preserved. Live sessions and running agents are
-  refused before anything moves; every backend session directory is validated
+  fork/seeded children are preserved. Running agents are refused before anything
+  moves (a resident-but-idle session is allowed; permanent erase may return
+  `active` while DSH still holds its writer handle); every backend session
+  directory is validated
   (canonical name, canonical project directory, not a symlink) and a failed move
   rolls back.
 - Each delete writes an `operation.json` manifest before the first move
@@ -207,27 +226,36 @@ Deletes stay recoverable until you purge them.
 
 ### Move a session to another workspace
 
-- **Move card action / `move`.** Select sessions and choose **Move to workspace**
-  (next to archive and delete). The first dialog offers an **existing
-  workspace** or a **new workspace** at an absolute directory that already
-  exists; the second red dialog requires an explicit "I understand" checkbox.
-- DSH binds a session to a workspace through the header's `cwd`, and that value
-  cannot be re-labelled in place. The plugin therefore copies each session into
-  the target workspace under a **new id**, verifies the copy by reading it back
-  through the session query, attaches it there, and only then moves the source
-  directory into the trash. A failed copy leaves the source untouched; a failed
-  trash move keeps the copy and reports it.
+- **Move card action / `move`.** Select sessions and choose **Move to workspace**.
+  The dialog first chooses the action, not a hidden checkbox:
+  - **Adjust workspace membership** (default for an existing workspace): uses
+    the official `detachSession` / `attachSession` pair. It keeps the session
+    id, log, start folder and recorded `environment/change`; no copy is written
+    and nothing enters the trash. A neutral confirmation is enough; the target
+    workspace's folders do **not** replace the session's current folders. Only
+    an existing workspace can be the target.
+  - **Copy to workspace** (explicit relocation): writes NEW sessions (new ids,
+    start folder = target main folder, following the target workspace's
+    environment), verifies each copy, then moves the source directories into
+    the trash. The target can be an existing workspace or a new workspace path.
+    Legacy copy behavior remains available for callers with `mode: "copy"` or
+    the legacy `regroup: false`.
 - A new workspace path is canonicalized and refused if it is relative, missing,
-  not a directory or already registered. If every session in the batch is
-  skipped, the empty registration created by this request is removed again; the
-  directory is never touched.
-- Live/running sessions, subagent transcripts and older-format logs are skipped
-  before any write. Subagent transcripts are not copied (they travel with the
-  source into the trash); attachment bytes are shared, not duplicated; archived
-  and pinned state is replayed best-effort.
-- The old id stops working after a move; restoring the trash operation brings the
-  source and its old id back. The batch is per-session tolerant (max 100) and
-  requires `confirm: true`.
+  not a directory, or already the main folder of a workspace. A new workspace
+  target is copy-only: regrouping would keep the old environment and leave the
+  new workspace's environment unused.
+- **Copy mode** skips running sessions, subagent transcripts and older-format
+  logs before any write; **membership mode** only skips running sessions and
+  can regroup legacy logs because it does not read or rewrite them. Resident
+  but idle sessions are not treated as active.
+- Copy mode: subagent transcripts are not copied (they travel with the source
+  into the trash); attachment bytes are shared, not duplicated; archived and
+  pinned state is replayed best-effort. The old id stops working after a copy;
+  restoring the trash operation brings the source and its old id back. The
+  batch is per-session tolerant (max 100) and requires `confirm: true`.
+- The tool/route accept `mode: "regroup" | "copy"` (legacy `regroup` boolean is
+  still accepted); omitting it defaults by destination: existing workspace =
+  regroup, new workspace = copy.
 
 ### Compress a session
 
@@ -241,9 +269,11 @@ Deletes stay recoverable until you purge them.
   are immutable. The plugin writes a new session id, verifies it, attaches it to
   the same workspace, then moves the source to `session-kit-trash`. The old id
   stops working; the source can be restored from the trash until purged.
-- Active/live, running, subagent and legacy sessions are skipped before any
-  write. A failed copy or read-back leaves the source in place; a failed trash
-  move keeps both copy and source and reports `sourceTrashed: false`.
+- Running, subagent and legacy sessions are skipped before any write (a
+  resident-but-idle session is not active). A failed copy or read-back leaves
+  the source in place; a failed trash move keeps both copy and source and
+  reports `sourceTrashed: false`. Compact preserves the last
+  `environment/change` so the copy continues to follow the same environment.
 
 
 ### Attachment reference check
@@ -314,17 +344,17 @@ The <code>session_kit</code> tool exposes the same operations to the model:
 
 | Action | Purpose | Notes |
 | --- | --- | --- |
-| <code>list</code> | Summarize workspaces and sessions | archived rows are marked |
+| <code>list</code> | Summarize workspaces and sessions | archived rows are marked; prints workspace ids, main folders and extra-folder counts |
 | <code>export</code> | Write one ZIP under the plugin's export directory | <code>mode: compact</code> / <code>compressed</code> / <code>full</code>, <code>sessionIds</code> or <code>all</code> |
-| <code>export_workspace</code> | Write one ZIP per selected workspace | <code>workspaceIds</code> (max 20) or a single <code>workspaceId</code>; each ZIP carries all main sessions + that workspace tree |
-| <code>workspace_archive_list</code> | List whole-workspace archive records | read-only; title/path, session and partial counts |
-| <code>workspace_archive</code> | Archive all sessions of one workspace, then remove its registration | requires <code>confirm: true</code> and <code>workspaceId</code>; directory/logs/files are kept |
+| <code>export_workspace</code> | Write one ZIP per selected workspace | <code>workspaceIds</code> (max 20) or a single <code>workspaceId</code>; each ZIP carries all main sessions + its **main folder** tree in full log mode; extra environment folders are not included |
+| <code>workspace_archive_list</code> | List Session Kit reconstruction records | read-only; title/path, session and pending-resource counts |
+| <code>workspace_archive</code> | Archive all sessions, then remove the workspace and its environment record | requires <code>confirm: true</code> and <code>workspaceId</code>; directories/logs/files are kept; reconstruction gets a new environment id and old sessions do not follow it |
 | <code>workspace_restore</code> | Recreate the workspace and reattach its sessions | <code>archiveId</code>; partial records can be retried |
-| <code>import</code> | Import an archive file as new sessions | optional workspace file restore |
+| <code>import</code> | Import an archive file as new sessions | optional <code>workspaceId</code> (unknown ids are refused), optional main-folder file restore |
 | <code>archive</code> / <code>unarchive</code> | Toggle the durable archive state | batch ids supported |
 | <code>delete</code> | Move sessions to the trash | requires <code>confirm: true</code>; optional <code>removeFiles</code> with explicit <code>selectedFiles</code>; <code>permanent: true</code> erases irreversibly |
 | <code>migrate</code> | Upgrade legacy logs through DSH's official migration | <code>sessionIds</code> or <code>all</code> (needs <code>confirm: true</code>) |
-| <code>move</code> | Copy sessions into an existing or new workspace, then trash the sources | requires <code>confirm: true</code> and <code>workspaceId</code> or <code>workspacePath</code>/<code>workspaceTitle</code>; new ids; skips live/subagent/legacy |
+| <code>move</code> | Default: change workspace membership (existing <code>workspaceId</code>); explicit <code>mode: copy</code> or a new <code>workspacePath</code>: copy to new ids, then trash sources | requires <code>confirm: true</code>; regroup keeps id/log/start folder/environment and skips only running sessions; copy starts in target main folder and skips running/subagent/legacy |
 | <code>compress</code> | Replace sessions with smaller new-id copies, then trash the sources | requires <code>confirm: true</code>; <code>mode: compact</code> or <code>compressed</code>; new ids; source stays in trash |
 | <code>trash_list</code> | List trash operations with size and restorable flag | read-only |
 | <code>trash_restore</code> | Move an operation's sessions back into their workspace | <code>operationId</code>; optional <code>sessionIds</code> subset |
@@ -350,10 +380,10 @@ a Web or Desktop deployment; a headless deployment still gets the
 
 ~~~bash
 # from GitHub (recommended: pin a release tag)
-dsh plugin --profile web add github:czr-chu/dsh-session-kit#v0.16.0
+dsh plugin --profile web add github:czr-chu/dsh-session-kit#v0.17.0
 
 # or directly from a GitHub Release tarball
-# dsh plugin --profile web add 'https://github.com/czr-chu/dsh-session-kit/releases/download/v0.16.0/dsh-session-kit-0.16.0.tgz'
+# dsh plugin --profile web add 'https://github.com/czr-chu/dsh-session-kit/releases/download/v0.17.0/dsh-session-kit-0.17.0.tgz'
 
 # from a local checkout (iterating on the plugin)
 dsh plugin --profile web add ~/src/dsh-session-kit
@@ -366,7 +396,7 @@ Restart <code>dsh web</code> after installing, then refresh the page. The sideba
 gets a **Session manager** row under Plugins.
 
 In the Desktop/Web **Plugins → Add plugin** dialog, enter either the GitHub
-repository URL (`https://github.com/czr-chu/dsh-session-kit#v0.16.0`), the
+repository URL (`https://github.com/czr-chu/dsh-session-kit#v0.17.0`), the
 Release `.tgz` URL, or an absolute local directory. The repository is public; no
 GitHub token is needed for a Git install. See [docs/install.md](docs/install.md)
 for the repository requirements and offline install.
@@ -386,8 +416,9 @@ An incompatible DSH version is refused at install time through
    search box and the all/active/archived filter.
 2. **Back up one or more workspaces.** In **Workspace backup** tick the
    workspaces (or **Select all workspaces**) and click **Back up workspace**.
-   Each workspace becomes its own ZIP with all its main sessions and its tree
-   once; the panel reports every file and any per-workspace failure.
+   Each workspace becomes its own ZIP with all its main sessions and its **main
+   folder** once (full logs; extra environment folders are reported as not
+   included); the panel reports every file and any per-workspace failure.
 3. **Export selected sessions (optional).** Select conversations, choose
    **compact**, **compressed** or **full** in the Export card, and click **Export selected**.
    The browser downloads one ZIP; the agent tool writes it under
@@ -400,11 +431,12 @@ An incompatible DSH version is refused at install time through
    the session to the trash; the delete dialog also offers the experimental
    related-file selection and a separate permanent-erase confirmation. The
    **Trash** card at the bottom of the tools column lists delete operations and
-   can restore or permanently purge them. **Move to workspace** copies the
-   selected sessions into another workspace (existing or newly registered) and
-   moves the sources to the trash. **Compress sessions** replaces each selected
-   session with a smaller new-id copy; both operations use a two-stage
-   confirmation and require an explicit acknowledgement.
+   can restore or permanently purge them. **Move to workspace** defaults to a
+   membership-only change for an existing workspace (same id, log and folders).
+   Choose **Copy to workspace** to create new ids in the target workspace's main
+   folder/environment and move sources to the trash. **Compress sessions**
+   replaces each selected session with a smaller new-id copy; copy and
+   compression use a two-stage confirmation with an explicit acknowledgement.
 6. **Upgrade legacy rows.** A row with the legacy badge can be upgraded singly or
    in a batch through DSH's official migration; the old generation is kept.
 7. **Import a DeepSeek share.** In the Import card choose the **DeepSeek share**
@@ -429,14 +461,14 @@ session-kit-<count>-sessions-<timestamp>.zip
 ├── attachments/
 │   ├── media/<attachmentId>.<ext>
 │   └── files/<prefix>/<digest>/<name>
-└── workspaces/<encoded-workspace>/...    # optional whole workspace tree
+└── workspaces/<encoded-workspace>/...    # optional main-folder tree
 ~~~
 
-A whole-workspace archive record lives outside the ZIP layout:
+A Session Kit workspace reconstruction record lives outside the ZIP layout:
 
 ~~~text
 $DSH_HOME/session-kit-workspace-archive/<archiveId>/
-└── record.json                           # workspace title/path/order, per-session archived/pinned, partial state
+└── record.json                           # workspace title/path/order, environment id/resources, per-session archived/pinned, partial state
 ~~~
 
 The trash produced by delete is separate from archives:
@@ -458,7 +490,7 @@ Plugin row config (<code>cordis.patch.yml</code> or the plugin settings row):
 | <code>maxImportBytes</code> | 512 MiB | Maximum archive upload size |
 | <code>maxExportBytes</code> | 1 GiB | Maximum produced archive size |
 | <code>includeAttachments</code> | <code>true</code> | Export referenced attachments by default |
-| <code>includeWorkspaceFiles</code> | <code>true</code> (bundle) | Include whole workspace trees by default |
+| <code>includeWorkspaceFiles</code> | <code>true</code> (bundle) | Include the followed environment's main folder by default |
 | <code>includeSubagents</code> | <code>false</code> | Export subagent transcripts by default |
 | <code>restoreWorkspaceFiles</code> | <code>true</code> (bundle) | Restore archived workspace files on import by default |
 | <code>workspaceExclude</code> | <code>[]</code> | Extra directory names / patterns to exclude |
@@ -529,8 +561,9 @@ More detail: [docs/security.md](docs/security.md) and the [privacy audit](docs/p
 - Subagent transcripts are never imported; imported sessions have no parent/seed
   lineage. Fork/seeded children hidden from a parent delete are kept as
   independent sessions.
-- Workspace export currently packs the **whole** workspace tree (with the
-  exclusions above). A per-session touched-files export is not implemented; the
+- Workspace backup/export currently packs only the **main folder** of a
+  workspace/environment (with the exclusions above). Extra environment folders
+  are not included. A per-session touched-files export is not implemented; the
   checked-file selection exists only for deletion.
 - Backing up several workspaces produces one ZIP per workspace and may trigger a
   browser "allow multiple downloads" prompt; the batch is not atomic.
@@ -538,13 +571,19 @@ More detail: [docs/security.md](docs/security.md) and the [privacy audit](docs/p
   <code>workspaceMaxBytes</code>; oversized files and cap violations are skipped
   with warnings.
 - Related-file derivation is approximate and marked experimental.
-- A workspace move creates a new session id: links/bookmarks to the old id stop
-  working until you restore the trashed source. Subagent transcripts are not
-  copied and the move is not atomic across a batch.
-- Archiving a workspace does not copy or delete any file; it archives the member
-  sessions and removes the registration. Restoring normally creates a new
-  workspace id at the same path, and archiving the workspace currently in use
-  makes DSH leave it until another workspace is opened.
+- A **copy** move creates a new session id: old links/bookmarks stop working
+  until you restore the trashed source. Subagent transcripts are not copied and
+  a copy batch is not atomic. A default membership move keeps the id and log
+  and is a two-write operation (detach then attach); a failure between them can
+  leave the session ungrouped.
+- Deleting a workspace removes its registration and environment record without
+  deleting directories or logs. Session Kit's **archive sessions & remove
+  workspace** does the same after archiving sessions and writing a
+  reconstruction record. Restoring creates a new environment id; old sessions
+  keep the old environment id and do not gain restored extra folders. Removing
+  the workspace in use makes DSH leave it; reopen Session manager from the
+  sidebar. If several workspaces share the main directory, reconstruction
+  refuses rather than guessing.
 - Permanent delete has no rollback and no trash copy.
 - The official format migration can refuse a legacy log; the plugin reports the
   refusal and leaves the source unchanged.
@@ -572,7 +611,7 @@ npm test
 node --import tsx/esm --test dsh-session-kit/test/*.test.mjs
 ~~~
 
-Expected result: **411 tests**, with 9 guarded real-backend cases skipped under
+Expected result: **438 tests**, with 9 guarded real-backend cases skipped under
 plain <code>node --test</code> (they run when the DSH checkout is available
 through <code>tsx</code>). The suite covers session listing/reading, compact
 building, workspace file collection and sensitive exclusions, archive

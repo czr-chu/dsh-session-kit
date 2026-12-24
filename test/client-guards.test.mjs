@@ -16,12 +16,9 @@ test('a resident-but-idle session does not block dangerous actions', () => {
   }
 })
 
-test('move adds a legacy block on top of running', () => {
+test('move blocks only running sessions on DSH 0.4; legacy logs can still be regrouped', () => {
   const sessions = [{ running: true }, { legacy: true }, { legacy: true }]
-  assert.deepEqual(dangerBlocks(sessions, 'move'), [
-    { reason: 'active', count: 1 },
-    { reason: 'legacy', count: 2 },
-  ])
+  assert.deepEqual(dangerBlocks(sessions, 'move'), [{ reason: 'active', count: 1 }])
 })
 
 test('compress blocks running sessions and legacy formats', () => {
@@ -32,11 +29,11 @@ test('compress blocks running sessions and legacy formats', () => {
   ])
 })
 
-test('legacy alone only blocks move and compress, not archive or delete', () => {
+test('legacy alone only blocks compress, not archive, delete or membership move', () => {
   const sessions = [{ legacy: true }]
   assert.deepEqual(dangerBlocks(sessions, 'archive'), [])
   assert.deepEqual(dangerBlocks(sessions, 'delete'), [])
-  assert.deepEqual(dangerBlocks(sessions, 'move'), [{ reason: 'legacy', count: 1 }])
+  assert.deepEqual(dangerBlocks(sessions, 'move'), [])
   assert.deepEqual(dangerBlocks(sessions, 'compress'), [{ reason: 'legacy', count: 1 }])
 })
 

@@ -4,6 +4,99 @@ All notable changes to this plugin are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.17.0] - 2026-12-24
+
+### Added
+
+- **Membership-first DSH 0.4 move.** `move` now defaults to the official
+  `detachSession` / `attachSession` membership change for an existing
+  workspace: the session id, log, start folder and recorded environment stay;
+  no copy is written and no trash entry is created. `mode: "copy"` (or the
+  legacy `regroup: false`) keeps the copy-then-trash relocation for a new id
+  starting in the target workspace main folder. A new workspace target is
+  copy-only: regrouping there would keep the old environment and leave the new
+  workspace's environment unused. `mode: "regroup"` + `workspacePath` and
+  conflicting `mode` / `regroup` values are refused.
+- **Two-mode Move dialog.** The panel now chooses *Adjust workspace membership*
+  (default for an existing workspace, neutral confirmation, no trash/new-id
+  acknowledgement) or *Copy to workspace* (explicit relocation, danger
+  confirmation and copy warning). New workspace targets appear only in copy
+  mode; the first existing workspace other than the source is preselected.
+- **Workspace folders and disambiguation.** The panel normalizes the
+  `defaultEnvironmentId` and `directories` already returned by `/list`, shows
+  `+N folders` on workspace groups and workspace backup rows, searches all
+  folders of a workspace, and disambiguates duplicate title/main-directory
+  workspace choices with a short id. `session_kit action=list` now prints
+  workspace ids, main directories, extra-folder counts and each session's
+  workspace.
+- **Reconstruction records and partial environment restore.** Workspace archive
+  records keep reporting environment resources; a restore with missing or
+  un-restorable environment directories now remains partial with
+  `pendingResourcePaths` instead of dropping them and deleting the record.
+  Reusing a workspace during restore is strict: multiple workspaces sharing a
+  main directory are refused with `workspace-ambiguous` before any mutation.
+- **Environment continuity fixes.** `compact` keeps the last
+  `environment/change` (host-only) so a compact copy does not silently follow
+  the workspace default instead of the source environment. Workspace-file
+  collection resolves the source environment before compact transforms.
+  Ungrouped sessions that follow an environment use that environment's
+  folders for related-file derivation and delete validation. An import with an
+  explicit unknown `workspaceId` is refused (`workspace-not-found`) instead of
+  falling back to cwd; ambiguous cwd inference joins nothing and warns.
+
+### Changed
+
+- **Workspace backup honesty.** The panel's Workspace backup card now always
+  writes the **full** session log and says it covers sessions + the **main
+  folder only**; extra environment folders, sensitive files and
+  dependency/build directories are called out as not included. This release
+  does not yet implement multi-root backup.
+- **Workspace archive wording.** UI and agent text now describe the composite
+  as *Archive sessions & remove workspace*, state that DSH 0.4 has no native
+  workspace archive, that removing the registration deletes its environment
+  record, and that reconstruction creates a new environment id so old sessions
+  do not gain restored extra folders.
+- Membership-only move is no longer blocked for legacy logs in the client
+  guards (copy mode may still skip them); workspace archive no longer refuses
+  a workspace merely because its main directory is currently missing.
+- README, README.zh, DETAIL, architecture, workspace-backup and decision
+  records were updated to remove the old `cwd`-binding / whole-tree / live-skip
+  wording and to distinguish official workspace actions from Session Kit's
+  composite operations.
+
+### Fixed
+
+- Fixed the move confirmation using the copy-mode acknowledgement for a
+  membership-only move; the regroup hint is now rendered only for regroup, and
+  the redundant per-target acknowledgement checkbox is gone for membership
+  moves.
+- Fixed archive-restore using `resolveByPath`'s first match when several
+  workspaces share a main directory (could overwrite an unrelated workspace's
+  title/resources).
+- Fixed the Workspace backup card inheriting the Export card's default
+  `compact` mode without showing it.
+- Fixed `attachToWorkspace` and old trash manifests silently using first-match
+  path lookup; only a unique main-directory match (or an explicit id) is used.
+- Fixed `compress` attaching an ungrouped copy to a workspace guessed from its
+  cwd; `resolveBySession` is now authoritative when available.
+- Fixed backup/restore labels and import defaults that claimed the "current
+  workspace" while actually using the first workspace.
+- Fixed the import **tool** passing the calling session's cwd along with an
+  explicit `workspaceId`; the caller directory overrode the target workspace's
+  main directory. Only an explicit cwd now overrides a workspace target.
+- Fixed the panel's workspace restore dropping `pendingResourcePaths`, which
+  hid the environment-only partial-restore notice.
+
+### Notes
+
+- Workspace backup remains **main-folder only** until a multi-root backup and
+  restore mapping is designed; all UI/docs now say so and default to full logs.
+- DSH 0.4 still has no API to re-point an existing session at another
+  environment or to create an environment with a chosen id. Restoring a
+  workspace archive therefore creates a new environment id; old sessions keep
+  their recorded old environment id.
+- Test suite: 438 tests (429 pass, 9 guarded real-backend skips).
+
 ## [0.16.0] - 2026-12-24
 
 ### Added

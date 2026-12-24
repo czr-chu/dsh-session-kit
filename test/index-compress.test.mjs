@@ -253,12 +253,12 @@ test('the tool exposes compress with mode and confirm documentation', async () =
   assert.match(tool.description, /trash/u)
   assert.match(tool.description, /mode=compact keeps only user messages and final answers/u)
   assert.match(tool.description, /mode=compressed keeps every event and tool-call structure/u)
-  assert.match(tool.description, /Live\/running sessions, subagent transcripts and older-format logs are skipped/u)
+  assert.match(tool.description, /Running sessions, subagent transcripts and older-format logs are skipped/u)
 
   const action = tool.parameters.properties.action
   assert.ok(action.enum.includes('compress'))
   assert.match(action.description, /compress: create compact\/compressed copies under new ids/u)
-  assert.deepEqual(tool.parameters.properties.mode.enum, ['full', 'compact', 'compressed'])
+  assert.deepEqual(tool.parameters.properties.mode.enum, ['full', 'compact', 'compressed', 'regroup', 'copy'])
   assert.match(tool.parameters.properties.mode.description, /compress: compact keeps only user messages/u)
   assert.match(tool.parameters.properties.confirm.description, /compress: must be true/u)
   assert.match(tool.parameters.properties.sessionIds.description, /move\/compress/u)

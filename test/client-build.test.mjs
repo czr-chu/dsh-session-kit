@@ -48,3 +48,37 @@ test('workspace selects use the normalized workspace options helper', () => {
   assert.ok((source.match(/\.\.\.workspaceOptions/g) ?? []).length >= 3)
   assert.doesNotMatch(bundle, /workspaceSelectOptions/)
 })
+
+test('the move flow is membership-first and keeps copy relocation explicit', () => {
+  const source = readFileSync(new URL('../src/client/index.js', import.meta.url), 'utf8')
+  assert.match(source, /const \[moveMode, setMoveMode\] = React\.useState\('regroup'\)/)
+  assert.match(source, /const moveRegroup = moveMode === 'regroup'/)
+  assert.match(source, /setMoveMode\(moveWorkspaces\.length > 0 \? 'regroup' : 'copy'\)/)
+  assert.match(source, /moveModeCard\('regroup', 'panel\.moveModeRegroup'\)/)
+  assert.match(source, /moveModeCard\('copy', 'panel\.moveModeCopy'\)/)
+  assert.match(source, /tr\(moveRegroup \? 'panel\.moveRegroupHint' : 'panel\.moveCopyHint'\)/)
+  assert.match(source, /danger: !moveRegroup/)
+  assert.match(source, /tr\(moveRegroup \? 'panel\.moveConfirmRegroup' : 'panel\.moveConfirm'\)/)
+  assert.doesNotMatch(source, /checked: moveRegroup/, 'membership mode must not use the copy-mode checkbox')
+  assert.doesNotMatch(source, /panel\.moveRegroupLabel/)
+})
+
+test('workspace labels preserve folders and disambiguate duplicate title/path choices', () => {
+  const source = readFileSync(new URL('../src/client/index.js', import.meta.url), 'utf8')
+  assert.match(source, /defaultEnvironmentId: pickString\(record\.defaultEnvironmentId\)/)
+  assert.match(source, /function workspaceChoiceLabel\(workspace, allWorkspaces = \[\]\)/)
+  assert.match(
+    source,
+    /ambiguous \? `\$\{withFolders\} · \$\{shortWorkspaceId\(workspace\.workspaceId\)\}` : withFolders/,
+  )
+  assert.match(source, /group\.folders\.length > 1/)
+  assert.match(source, /panel\.moreFolders/)
+  assert.doesNotMatch(source, /Live sessions, subagent transcripts/)
+})
+
+test('workspace restore client forwards pending resource paths to the partial notice', () => {
+  const source = readFileSync(new URL('../src/client/index.js', import.meta.url), 'utf8')
+  assert.match(source, /pendingResourcePaths: Array\.isArray\(payload\.pendingResourcePaths\)/)
+  assert.match(source, /result\.pendingResourcePaths\.length > 0/)
+  assert.match(source, /panel\.workspaceArchiveRestoreResourcePartial/)
+})

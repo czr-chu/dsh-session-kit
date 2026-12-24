@@ -10,7 +10,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 
 import { compactSession } from '../lib/compact.js'
-import { headerLineOf } from '../lib/format.js'
+import { effectiveEnvironmentId, headerLineOf } from '../lib/format.js'
 import { createRealBackend, replayValidate, writeAndReadBack } from './support/real-backend.mjs'
 
 /** Repository root when this plugin runs from the DSH checkout. */
@@ -42,6 +42,7 @@ const COMPACT_TYPES = new Set([
   'sandbox/mode',
   'approval/policy',
   'model/selection',
+  'environment/change',
   'request/header',
   'request/context',
   'session/title',
@@ -88,6 +89,7 @@ function realisticSource() {
   add('sandbox/mode', { mode: 'workspace-write' })
   add('approval/policy', { policy: 'ask' })
   add('model/selection', { provider: 'deepseek-official', model: 'deepseek-v4-flash' })
+  add('environment/change', { id: 'env-realistic', keep: 'yes' })
   add('agent/inbox/spliced', {
     target: 'next-turn',
     start: 0,
@@ -494,6 +496,46 @@ test('compactSession drops the machinery and keeps the conversation spine', () =
     headerSeq > turnOneStart && contextSeq > headerSeq && contextSeq < firstTurnEnd,
     'request records live inside turn 1',
   )
+})
+
+test('compactSession keeps only the last environment/change as a host-only prelude event', () => {
+  const header = { version: 4, id: 'session-env', createdAt: 1_700_000_000_000, cwd: '/work/demo' }
+  const { events, add } = sourceBuilder(header)
+  add('environment/change', { id: 'env-first', note: 'stale' })
+  add('permission/preset', { preset: 'standard' })
+  add('turn/start', { turn: 1 })
+  add('step/start', { turn: 1, step: 1 })
+  const firstUser = add(
+    'user/message',
+    { role: 'user', id: 'msg-env-user', source: { kind: 'user' }, content: [{ type: 'text', text: '问题' }] },
+    { surfaceOp: 'append' },
+  )
+  add('session/title', {
+    title: '环境标题',
+    messageSeqs: [firstUser],
+    source: { kind: 'provider', provider: 'title-provider' },
+  })
+  add('step/end', { turn: 1, step: 1 })
+  add('turn/end', { turn: 1, reason: { kind: 'completed' } })
+  // A later change wins; the earlier one must not leak into the compact log.
+  add('environment/change', { id: 'env-followed', extra: { keep: true } })
+  add('working-directory/change', { cwd: '/work/demo/other' })
+  const snapshot = structuredClone(events)
+
+  const result = compactSession({ header, events })
+  assertCompactStructure(result)
+  assert.deepEqual(events, snapshot, 'input log is not mutated')
+
+  const environments = result.events.filter((event) => event.type === 'environment/change')
+  assert.equal(environments.length, 1, 'only the last environment/change is kept')
+  assert.deepEqual(environments[0].data, { id: 'env-followed', extra: { keep: true } })
+  assert.equal(environments[0].surfaceOp, undefined, 'environment/change is host-only')
+  const firstTurn = result.events.find((event) => event.type === 'turn/start')
+  const preset = result.events.find((event) => event.type === 'permission/preset')
+  assert.ok(preset.seq < environments[0].seq, 'configuration precedes the environment event')
+  assert.ok(environments[0].seq < firstTurn.seq, 'the environment event stays in the prelude')
+  assert.equal(effectiveEnvironmentId(result.events), 'env-followed')
+  assert.equal(effectiveEnvironmentId(events), 'env-followed', 'followed environment is unchanged')
 })
 
 test('compactSession preserves the source system message as the protected first surface head', () => {

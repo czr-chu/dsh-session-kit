@@ -39,9 +39,9 @@ function fakeContext(services = {}) {
   }
 }
 
-/** A recording workspace registry with resolveByPath. */
+/** A recording workspace registry with unique main-directory lookup. */
 function registryMock({ workspaces = [], archived = [], pinned = [] } = {}) {
-  const calls = { archive: [], pin: [], attach: [] }
+  const calls = { archive: [], pin: [], attach: [], resolveByPath: [], findByMainDirectory: [] }
   return {
     calls,
     get archivedSessionIds() {
@@ -51,7 +51,12 @@ function registryMock({ workspaces = [], archived = [], pinned = [] } = {}) {
       return pinned
     },
     async resolveByPath(path) {
+      calls.resolveByPath.push(path)
       return workspaces.find((workspace) => workspace.path === path)
+    },
+    async findByMainDirectory(path) {
+      calls.findByMainDirectory.push(path)
+      return workspaces.filter((workspace) => workspace.path === path)
     },
     async archiveSession(id) {
       calls.archive.push(id)
@@ -152,7 +157,58 @@ test('a delete records a manifest that list reports and restore undoes', async (
   assert.equal(existsSync(join(facts.session.sessionDir, 'session.v4.jsonl')), true)
   assert.deepEqual(facts.workspace.sessionIds, ['session-a'])
   assert.deepEqual(facts.registry.calls.archive, ['session-a'], 'archived state is restored')
+  assert.deepEqual(facts.registry.calls.findByMainDirectory, [facts.workspace.path], 'reattach uses the unique lookup')
+  assert.deepEqual(facts.registry.calls.resolveByPath, [], 'first-match resolveByPath is not used')
   assert.equal(existsSync(deleted.trashedPath), false, 'an empty operation directory is removed')
+})
+
+test('legacy trash restore skips reattach when several workspaces share the recorded cwd', async (t) => {
+  const facts = fixture(t)
+  const decoy = {
+    id: 'workspace-2',
+    path: facts.workspace.path,
+    sessionIds: [],
+    async attachSession(id) {
+      decoy.sessionIds.push(id)
+    },
+  }
+  facts.registry.findByMainDirectory = async (path) => (path === facts.workspace.path ? [facts.workspace, decoy] : [])
+  const deleted = await deleteSession(facts.ctx, 'session-a', { trashDir: facts.trashDir })
+
+  const restored = await restoreTrashOperation(facts.ctx, {
+    trashDir: facts.trashDir,
+    operationId: basename(deleted.trashedPath),
+  })
+
+  assert.deepEqual(
+    restored.restored.map((entry) => entry.id),
+    ['session-a'],
+  )
+  assert.equal(existsSync(join(facts.session.sessionDir, 'session.v4.jsonl')), true, 'the directory still comes back')
+  assert.deepEqual(facts.workspace.sessionIds, [], 'neither workspace is guessed')
+  assert.deepEqual(decoy.sessionIds, [])
+  assert.match(restored.warnings.join('\n'), /2 个工作区/u)
+  assert.deepEqual(facts.registry.calls.resolveByPath, [])
+})
+
+test('legacy trash restore skips reattach when findByMainDirectory is unavailable', async (t) => {
+  const facts = fixture(t)
+  delete facts.registry.findByMainDirectory
+  const deleted = await deleteSession(facts.ctx, 'session-a', { trashDir: facts.trashDir })
+
+  const restored = await restoreTrashOperation(facts.ctx, {
+    trashDir: facts.trashDir,
+    operationId: basename(deleted.trashedPath),
+  })
+
+  assert.deepEqual(
+    restored.restored.map((entry) => entry.id),
+    ['session-a'],
+  )
+  assert.equal(existsSync(join(facts.session.sessionDir, 'session.v4.jsonl')), true)
+  assert.deepEqual(facts.workspace.sessionIds, [])
+  assert.match(restored.warnings.join('\n'), /不支持按主目录查找/u)
+  assert.deepEqual(facts.registry.calls.resolveByPath, [])
 })
 
 test('restore never overwrites an existing target directory', async (t) => {

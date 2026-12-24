@@ -1,5 +1,7 @@
 # 0003 — 把会话迁移到另一个工作区（copy-then-trash）
 
+> 0.17.0 起默认改为已有工作区的**归属优先**移动（`mode:"regroup"`），复制成为显式 `mode:"copy"` 且新工作区只能复制；详见 [0015](0015-dsh-0.4-move-and-backup-honesty.md)。
+
 
 
 > DSH 0.4 允许按 workspace id 用 `detachSession`/`attachSession` 归属迁移；插件新增 `regroup` 模式，复制模式保留用于真正改变起始目录。详见 [0014](0014-dsh-0.4-workspaces-and-official-apis.md)。

@@ -1,13 +1,14 @@
 # Roadmap
 
-Shipped through 0.16.0:
+Shipped through 0.17.0:
 
 - session/workspace browsing, search, sorting, progressive per-group rendering,
   archived badges and selection;
 - session detail (storage size across retained generations, format status,
   archived state);
 - full, compact and compressed multi-session ZIP export, attachments, optional
-  whole-workspace trees, and multi-workspace backup (one ZIP per workspace);
+  followed-environment main-folder trees, and main-folder workspace backup (one
+  ZIP per workspace; extra folders reported as not included);
 - new-session import with post-write verification, optional workspace file
   restore, archived/pinned replay, duplicate preflight and NDJSON progress;
 - archive/unarchive and delete-to-trash (single and batch); trash listing,
@@ -15,12 +16,13 @@ Shipped through 0.16.0:
 - experimental, selectable per-session related-file handling on delete;
 - legacy-format migration through DSH's official persistence chain (single and
   batch);
-- copy-then-trash move of sessions to existing or newly registered workspaces;
+- membership-first workspace move (official detach/attach; keeps id/log/folders)
+  with explicit copy-to-new-id relocation and copy-only new workspace targets;
 - safe session compression (compact/compressed) with new-id replacement and
   source-to-trash recovery;
-- whole-workspace archive/restore: archive member sessions, write a restore
-  record, remove only the workspace registration, and restore later without
-  moving files;
+- workspace reconstruction records: archive member sessions, write a record,
+  remove the workspace registration/environment record, and rebuild the
+  workspace/sessions without moving directories or logs;
 - DeepSeek public share-link import into a chosen workspace;
 - read-only attachment reference report (missing/unverifiable);
 - official DSH session-activity admission for delete/move/compress, so resident

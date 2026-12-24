@@ -1,5 +1,7 @@
 # 0007 整个工作区归档与恢复
 
+> 0.17.0 起该能力改称“归档会话并移除工作区 / Session Kit 重建记录”，不再暗示 DSH 原生工作区归档或环境 id 可恢复；恢复有严格共享目录拒绝与 partial 资源处理。详见 [0015](0015-dsh-0.4-move-and-backup-honesty.md)。
+
 
 > DSH 0.4 新增 `archiveAllSessions` 与工作区环境；插件归档改用官方批量接口并记录/恢复环境资源。详见 [0014](0014-dsh-0.4-workspaces-and-official-apis.md)。
 

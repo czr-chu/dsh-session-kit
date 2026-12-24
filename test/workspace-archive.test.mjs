@@ -116,12 +116,14 @@ function makeContext(options = {}) {
       pinned.add(id)
     },
     async resolveByPath(path) {
+      calls.push(['resolveByPath', path])
       return workspaces.find(
         (workspace) =>
           workspace.path === path || environments?.get(workspace.defaultEnvironmentId)?.resources?.[0]?.path === path,
       )
     },
     async findByMainDirectory(path) {
+      calls.push(['findByMainDirectory', path])
       return workspaces.filter(
         (workspace) =>
           workspace.path === path || environments?.get(workspace.defaultEnvironmentId)?.resources?.[0]?.path === path,
@@ -149,6 +151,10 @@ function makeContext(options = {}) {
             async setResources(id, resources) {
               const environment = environments.get(id)
               if (environment === undefined) throw new Error('unknown environment')
+              if (options.setResourcesError !== undefined) {
+                calls.push(['setResourcesFailed', id])
+                throw new Error(options.setResourcesError)
+              }
               environment.resources = resources
               calls.push(['setResources', id, resources])
               return environment
@@ -399,6 +405,268 @@ test('DSH 0.4 workspace archive uses archiveAllSessions and restores environment
     result.warnings.some((warning) => warning.includes('environment/change')),
     true,
   )
+})
+
+test('archive records a workspace whose main directory is missing, while restore still requires it', async (t) => {
+  const { root, archiveRoot } = await makeRoot(t)
+  const missingDir = join(root, 'gone')
+  const workspace = makeWorkspace({
+    id: 'ws-gone',
+    path: missingDir,
+    title: 'Gone Project',
+    sessionIds: ['s1'],
+  })
+  const { ctx, workspaces } = makeContext({ workspaces: [workspace] })
+
+  const result = await archiveWorkspace(ctx, { workspaceId: 'ws-gone', confirm: true, archiveRoot })
+
+  assert.equal(result.workspaceRemoved, true)
+  assert.equal(result.archivedCount, 1)
+  assert.equal(workspaces.length, 0)
+  const archiveId = (await readdir(archiveRoot))[0]
+  const record = JSON.parse(await readFile(join(archiveRoot, archiveId, WORKSPACE_ARCHIVE_RECORD), 'utf8'))
+  assert.equal(record.workspace.path, missingDir)
+  assert.equal(record.workspace.id, 'ws-gone')
+
+  await assert.rejects(
+    restoreWorkspace(makeContext().ctx, { archiveId, archiveRoot }),
+    (error) => error.code === 'workspace-not-found' && /目录不存在/.test(error.message),
+  )
+  assert.equal((await readdir(archiveRoot)).length, 1)
+})
+
+test('restore refuses an ambiguous main directory without touching either workspace', async (t) => {
+  const { root, workspaceDir, archiveRoot } = await makeRoot(t)
+  const extraDir = join(root, 'extra')
+  await mkdir(extraDir, { recursive: true })
+  const recordedResources = [
+    { kind: 'dir', path: workspaceDir },
+    { kind: 'dir', path: extraDir },
+  ]
+  const setup = makeContext({
+    workspaces: [
+      makeWorkspace({
+        id: 'ws-original',
+        defaultEnvironmentId: 'env-original',
+        title: 'Original',
+        sessionIds: ['s1'],
+      }),
+    ],
+    environments: new Map([['env-original', { resources: recordedResources }]]),
+  })
+  await archiveWorkspace(setup.ctx, { workspaceId: 'ws-original', confirm: true, archiveRoot })
+  const archiveId = (await readdir(archiveRoot))[0]
+
+  const restoredEnvironments = new Map([
+    [
+      'env-keep-a',
+      {
+        resources: [
+          { kind: 'dir', path: workspaceDir },
+          { kind: 'dir', path: extraDir },
+        ],
+      },
+    ],
+    ['env-keep-b', { resources: [{ kind: 'dir', path: workspaceDir }] }],
+  ])
+  const first = makeWorkspace({ id: 'ws-shared-a', defaultEnvironmentId: 'env-keep-a', title: 'Keep A' })
+  const second = makeWorkspace({ id: 'ws-shared-b', defaultEnvironmentId: 'env-keep-b', title: 'Keep B' })
+  const restored = makeContext({ workspaces: [first, second], environments: restoredEnvironments })
+
+  await assert.rejects(restoreWorkspace(restored.ctx, { archiveId, archiveRoot }), (error) => {
+    assert.equal(error.code, 'workspace-ambiguous')
+    assert.match(error.message, /2 个工作区/u)
+    assert.match(error.message, /无法确定/u)
+    return true
+  })
+
+  assert.equal(restored.workspaces.length, 2)
+  assert.equal(first.title, 'Keep A')
+  assert.equal(second.title, 'Keep B')
+  assert.deepEqual(restoredEnvironments.get('env-keep-a').resources, recordedResources)
+  assert.deepEqual(restoredEnvironments.get('env-keep-b').resources, [{ kind: 'dir', path: workspaceDir }])
+  assert.deepEqual(
+    restored.calls.filter((call) =>
+      ['create', 'setResources', 'setResourcesFailed', 'unarchive', 'pin'].includes(call[0]),
+    ),
+    [],
+  )
+  assert.equal(
+    restored.calls.some((call) => call[0] === 'resolveByPath'),
+    false,
+    'first-match resolveByPath is not used',
+  )
+  assert.equal(restored.archived.has('s1'), false)
+  assert.equal(await readFile(join(workspaceDir, 'README.md'), 'utf8'), 'keep me\n')
+  assert.equal((await readdir(archiveRoot)).length, 1, 'the archive record stays for a later retry')
+})
+
+test('restore counts list matches when findByMainDirectory is unavailable and still refuses ambiguity', async (t) => {
+  const { workspaceDir, archiveRoot } = await makeRoot(t)
+  const setup = makeContext({
+    workspaces: [makeWorkspace({ id: 'ws-list-shared', path: workspaceDir, title: 'Archived', sessionIds: [] })],
+  })
+  await archiveWorkspace(setup.ctx, { workspaceId: 'ws-list-shared', confirm: true, archiveRoot })
+  const archiveId = (await readdir(archiveRoot))[0]
+
+  const first = makeWorkspace({ id: 'ws-keep-a', path: workspaceDir, title: 'Keep A' })
+  const second = makeWorkspace({ id: 'ws-keep-b', path: workspaceDir, title: 'Keep B' })
+  const restored = makeContext({ workspaces: [first, second] })
+  delete restored.registry.findByMainDirectory
+
+  await assert.rejects(restoreWorkspace(restored.ctx, { archiveId, archiveRoot }), (error) => {
+    assert.equal(error.code, 'workspace-ambiguous')
+    assert.match(error.message, /2 个工作区/u)
+    return true
+  })
+
+  assert.equal(first.title, 'Keep A')
+  assert.equal(second.title, 'Keep B')
+  assert.equal(restored.workspaces.length, 2)
+  assert.deepEqual(
+    restored.calls.filter((call) => call[0] === 'create' || call[0] === 'resolveByPath'),
+    [],
+  )
+  assert.equal((await readdir(archiveRoot)).length, 1)
+})
+
+test('restore reuses an exact id match even when another workspace shares the main directory', async (t) => {
+  const { workspaceDir, archiveRoot } = await makeRoot(t)
+  const setup = makeContext({
+    workspaces: [makeWorkspace({ id: 'ws-exact', path: workspaceDir, title: 'Archived Title', sessionIds: [] })],
+  })
+  await archiveWorkspace(setup.ctx, { workspaceId: 'ws-exact', confirm: true, archiveRoot })
+  const archiveId = (await readdir(archiveRoot))[0]
+
+  const exact = makeWorkspace({ id: 'ws-exact', path: workspaceDir, title: 'Old Title' })
+  const other = makeWorkspace({ id: 'ws-other', path: workspaceDir, title: 'Other Title' })
+  const restored = makeContext({ workspaces: [exact, other] })
+
+  const result = await restoreWorkspace(restored.ctx, { archiveId, archiveRoot })
+
+  assert.equal(result.completed, true)
+  assert.equal(result.workspace.reused, true)
+  assert.equal(result.workspace.workspaceId, 'ws-exact')
+  assert.equal(exact.title, 'Archived Title')
+  assert.equal(other.title, 'Other Title', 'the other workspace is left untouched')
+  assert.equal(restored.workspaces.length, 2)
+  assert.deepEqual(
+    restored.calls.filter((call) => call[0] === 'create' || call[0] === 'resolveByPath'),
+    [],
+  )
+  assert.equal((await readdir(archiveRoot).catch(() => [])).length, 0)
+})
+
+test('restore keeps the archive partial while a recorded environment directory is missing, then completes after it returns', async (t) => {
+  const { root, workspaceDir, archiveRoot } = await makeRoot(t)
+  const extraDir = join(root, 'extra')
+  await mkdir(extraDir, { recursive: true })
+  const recordedResources = [
+    { kind: 'dir', path: workspaceDir },
+    { kind: 'dir', path: extraDir },
+  ]
+  const workspace = makeWorkspace({
+    id: 'ws-env-missing',
+    defaultEnvironmentId: 'env-missing',
+    title: 'Env Missing',
+    sessionIds: ['s1'],
+  })
+  const setup = makeContext({
+    workspaces: [workspace],
+    environments: new Map([['env-missing', { resources: recordedResources }]]),
+    archiveAllSessions: true,
+  })
+  await archiveWorkspace(setup.ctx, { workspaceId: 'ws-env-missing', confirm: true, archiveRoot })
+  const archiveId = (await readdir(archiveRoot))[0]
+  await rm(extraDir, { recursive: true, force: true })
+
+  const restoredEnvironments = new Map()
+  const restored = makeContext({ workspaces: [], environments: restoredEnvironments })
+  const first = await restoreWorkspace(restored.ctx, { archiveId, archiveRoot })
+
+  assert.equal(first.completed, false)
+  assert.deepEqual(first.pendingSessionIds, [])
+  assert.deepEqual(first.pendingResourcePaths, [extraDir])
+  assert.deepEqual(first.restored, ['s1'])
+  assert.equal(
+    first.warnings.some((warning) => warning.includes('环境目录不存在') && warning.includes(extraDir)),
+    true,
+  )
+  const restoredWorkspace = restored.workspaces[0]
+  assert.equal(restoredWorkspace.sessionIds.includes('s1'), true, 'the session still attaches')
+  const environment = restoredEnvironments.get(restoredWorkspace.defaultEnvironmentId)
+  assert.deepEqual(
+    environment.resources,
+    [{ kind: 'dir', path: workspaceDir }],
+    'only the existing directory is replayed',
+  )
+  const kept = JSON.parse(await readFile(join(archiveRoot, archiveId, WORKSPACE_ARCHIVE_RECORD), 'utf8'))
+  assert.deepEqual(kept.pendingResourcePaths, [extraDir])
+  assert.deepEqual(kept.pendingSessionIds, [])
+  assert.equal(typeof kept.restoredAt, 'string')
+  const listed = await listWorkspaceArchives(restored.ctx, { archiveRoot })
+  assert.equal(listed.archives[0].status, 'partial')
+  assert.deepEqual(listed.archives[0].pendingResourcePaths, [extraDir])
+  assert.deepEqual(listed.archives[0].pendingSessionIds, [])
+
+  await mkdir(extraDir, { recursive: true })
+  const retry = await restoreWorkspace(restored.ctx, { archiveId, archiveRoot })
+  assert.equal(retry.completed, true)
+  assert.equal(retry.workspace.reused, true)
+  assert.deepEqual(retry.restored, ['s1'])
+  assert.deepEqual(environment.resources, recordedResources)
+  assert.equal((await readdir(archiveRoot).catch(() => [])).length, 0)
+})
+
+test('restore keeps the archive partial when replaying environment resources fails', async (t) => {
+  const { root, workspaceDir, archiveRoot } = await makeRoot(t)
+  const extraDir = join(root, 'extra')
+  await mkdir(extraDir, { recursive: true })
+  const recordedResources = [
+    { kind: 'dir', path: workspaceDir },
+    { kind: 'dir', path: extraDir },
+  ]
+  const setup = makeContext({
+    workspaces: [
+      makeWorkspace({
+        id: 'ws-env-failed',
+        defaultEnvironmentId: 'env-failed',
+        title: 'Env Failed',
+        sessionIds: [],
+      }),
+    ],
+    environments: new Map([['env-failed', { resources: recordedResources }]]),
+  })
+  await archiveWorkspace(setup.ctx, { workspaceId: 'ws-env-failed', confirm: true, archiveRoot })
+  const archiveId = (await readdir(archiveRoot))[0]
+
+  const restoredEnvironments = new Map()
+  const restored = makeContext({
+    workspaces: [],
+    environments: restoredEnvironments,
+    setResourcesError: 'environment write failed',
+  })
+  const result = await restoreWorkspace(restored.ctx, { archiveId, archiveRoot })
+
+  assert.equal(result.completed, false)
+  assert.deepEqual(result.pendingSessionIds, [])
+  assert.deepEqual(result.pendingResourcePaths, [workspaceDir, extraDir])
+  assert.equal(
+    result.warnings.some(
+      (warning) => warning.includes('恢复工作区环境目录失败') && warning.includes('environment write failed'),
+    ),
+    true,
+  )
+  const environment = restoredEnvironments.get(restored.workspaces[0].defaultEnvironmentId)
+  assert.deepEqual(
+    environment.resources,
+    [{ kind: 'dir', path: workspaceDir }],
+    'a failed replay leaves only the main directory created with the workspace',
+  )
+  const kept = JSON.parse(await readFile(join(archiveRoot, archiveId, WORKSPACE_ARCHIVE_RECORD), 'utf8'))
+  assert.deepEqual(kept.pendingResourcePaths, [workspaceDir, extraDir])
+  const listed = await listWorkspaceArchives(restored.ctx, { archiveRoot })
+  assert.equal(listed.archives[0].status, 'partial')
 })
 
 test('archive refuses when an outside session still follows the workspace default environment', async (t) => {

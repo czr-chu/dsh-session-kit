@@ -553,20 +553,23 @@ test('attachToWorkspace joins the requested workspace and never throws', async (
   assert.deepEqual(joined, { workspaceId: 'workspace-1' })
   assert.deepEqual(attached, ['session-new'])
 
-  const fellBack = await attachToWorkspace(
+  let fallbackLookups = 0
+  const explicitMissing = await attachToWorkspace(
     fakeContext({
       workspaceRegistry: {
         get: () => undefined,
         async resolveByPath(path) {
-          assert.equal(path, '/work/demo')
+          fallbackLookups += 1
           return workspace
         },
       },
     }),
     { sessionId: 'session-new', workspaceId: 'workspace-gone', cwd: '/work/demo' },
   )
-  assert.equal(fellBack.workspaceId, 'workspace-1')
-  assert.match(fellBack.warning, /找不到请求的工作区 workspace-gone/u)
+  assert.equal(explicitMissing.workspaceId, undefined)
+  assert.match(explicitMissing.warning, /找不到工作区 workspace-gone/u)
+  assert.equal(fallbackLookups, 0, 'a missing explicit workspace never falls back to a cwd lookup')
+  assert.deepEqual(attached, ['session-new'], 'the cwd owner was not joined')
 
   const missing = await attachToWorkspace(
     fakeContext({
@@ -593,6 +596,58 @@ test('attachToWorkspace joins the requested workspace and never throws', async (
     await attachToWorkspace(fakeContext({ workspaceRegistry: { get: () => workspace } }), { sessionId: '' }),
     {},
   )
+
+  const byDirectory = await attachToWorkspace(
+    fakeContext({
+      workspaceRegistry: {
+        async findByMainDirectory(path) {
+          return path === '/work/demo' ? [workspace] : []
+        },
+      },
+    }),
+    { sessionId: 'session-dir', cwd: '/work/demo' },
+  )
+  assert.deepEqual(byDirectory, { workspaceId: 'workspace-1' })
+  assert.deepEqual(attached, ['session-new', 'session-dir'], 'a unique cwd workspace is joined')
+
+  const ambiguous = await attachToWorkspace(
+    fakeContext({
+      workspaceRegistry: {
+        async findByMainDirectory() {
+          return [workspace, { id: 'workspace-2' }]
+        },
+      },
+    }),
+    { sessionId: 'session-ambiguous', cwd: '/work/demo' },
+  )
+  assert.equal(ambiguous.workspaceId, undefined)
+  assert.match(ambiguous.warning, /同时属于 2 个工作区/u)
+  assert.deepEqual(attached, ['session-new', 'session-dir'], 'an ambiguous cwd joins nothing')
+
+  const listedDirectory = await attachToWorkspace(
+    fakeContext({
+      workspaceRegistry: {
+        async list() {
+          return [
+            {
+              id: 'workspace-1',
+              path: '/work/demo',
+              async attachSession(sessionId) {
+                attached.push(sessionId)
+              },
+            },
+          ]
+        },
+      },
+    }),
+    { sessionId: 'session-list', cwd: '/work/demo' },
+  )
+  assert.deepEqual(
+    listedDirectory,
+    { workspaceId: 'workspace-1' },
+    'a unique list match is a safe older-registry fallback',
+  )
+  assert.deepEqual(attached, ['session-new', 'session-dir', 'session-list'])
 
   const attachFails = await attachToWorkspace(
     fakeContext({

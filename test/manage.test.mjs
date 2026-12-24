@@ -1470,6 +1470,71 @@ test('deleteSession allows a related file in the environment the session follows
   assert.equal(existsSync(extra), false)
 })
 
+test('deleteSession allows a related file in the environment an ungrouped session follows, not a workspace default', async (t) => {
+  const fixture = deleteFixture(t)
+  const defaultDir = tempDir(t, 'default-env')
+  const envMain = tempDir(t, 'orphan-env-main')
+  const envExtra = tempDir(t, 'orphan-env-extra')
+  const extra = writeWorkspaceFile(envExtra, 'report.txt', 'from followed env')
+  const decoy = writeWorkspaceFile(defaultDir, 'default-only.txt', 'must stay')
+  const plan = {
+    files: [
+      planEntry(envExtra, 'report.txt', { root: envExtra }),
+      planEntry(defaultDir, 'default-only.txt', { root: defaultDir }),
+    ],
+    skipped: [],
+    warnings: [],
+    totalBytes: 30,
+  }
+  // No workspace owns session-a. The logged environment env-b has two
+  // directories (main + extra); env-a is only a decoy workspace default.
+  const registry = registryMock({ workspaces: [] })
+  registry.environments = {
+    get(id) {
+      if (id === 'env-b') {
+        return {
+          resources: [
+            { kind: 'dir', path: envMain },
+            { kind: 'dir', path: envExtra },
+          ],
+        }
+      }
+      if (id === 'env-a') return { resources: [{ kind: 'dir', path: defaultDir }] }
+      return undefined
+    },
+  }
+  const persistence = {
+    async list() {
+      return fixture.snapshots
+    },
+    async open(id, mode) {
+      assert.equal(mode, 'read')
+      return {
+        header: fixture.snapshots.find((snapshot) => snapshot.header.id === id)?.header,
+        async read() {
+          return { events: [{ type: 'environment/change', data: { id: 'env-b' } }] }
+        },
+        async close() {},
+      }
+    },
+  }
+  const { ctx } = fakeContext({
+    sessionPersistence: persistence,
+    workspaceRegistry: registry,
+    sessions: { get: () => undefined },
+  })
+  const result = await deleteSession(ctx, 'session-a', {
+    trashDir: fixture.trashDir,
+    removeFiles: true,
+    selectedFiles: [extra, decoy],
+    filePlan: plan,
+  })
+  assert.equal(result.filesMoved, 1, 'the file in the followed environment extra directory is allowed')
+  assert.equal(result.filesSkipped, 1, 'the decoy workspace default is not an allowed root')
+  assert.equal(existsSync(extra), false)
+  assert.equal(existsSync(decoy), true, 'a workspace default directory is not allowed for an ungrouped session')
+})
+
 test('deleteSession keeps reversible trash usable for resident-but-idle sessions when the writer lock is held', async (t) => {
   const fixture = deleteFixture(t)
   const persistence = {

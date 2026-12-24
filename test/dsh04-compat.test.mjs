@@ -13,7 +13,10 @@
  *    by id, not by the recorded project directory;
  *  - a failed workspace-registration delete rolls back session archive state;
  *  - compressed copies keep environment events and attach to the source
- *    workspace by id, while compact copies drop environment events.
+ *    workspace by id, while compact copies keep only the last
+ *    environment/change and also attach by id;
+ *  - an ungrouped source stays ungrouped on 0.4 even when its cwd matches a
+ *    workspace's main directory.
  *
  * Every filesystem write stays under a fresh temporary directory; persistence
  * and workspace registries are in-memory fakes.
@@ -257,7 +260,7 @@ test('DSH 0.4 move copy retargets every environment/change to the target workspa
     snapshots: [{ header, location: { kind: 'jsonl', path: paths.logPath } }],
   })
 
-  const result = await moveSessions(ctx, { workspaceId: 'ws-target', sessionIds: [sourceId], trashDir })
+  const result = await moveSessions(ctx, { mode: 'copy', workspaceId: 'ws-target', sessionIds: [sourceId], trashDir })
 
   assert.equal(result.skipped.length, 0)
   assert.equal(result.moved.length, 1)
@@ -656,7 +659,7 @@ test('DSH 0.4 compressed copy keeps environment/change and attaches to the sourc
   assert.deepEqual(calls.attached, [{ workspaceId: 'ws-source', sessionId: entry.sessionId }])
 })
 
-test('DSH 0.4 compact copy drops environment/change and attaches to the source workspace id', async (t) => {
+test('DSH 0.4 compact copy of a regrouped session keeps its source environment and attaches by workspace id', async (t) => {
   const root = await tempRoot(t, 'compact-env')
   const sourceId = 'session-compact-env'
   const paths = await makeSessionDir(root, sourceId)
@@ -667,7 +670,7 @@ test('DSH 0.4 compact copy drops environment/change and attaches to the source w
   const trashDir = join(root, 'trash')
   const header = { version: 4, id: sourceId, cwd: decoyDir, createdAt: 4000 }
   const events = [
-    { seq: 0, type: 'environment/change', time: 5, data: { id: 'env-source' } },
+    { seq: 0, type: 'environment/change', time: 5, data: { id: 'env-stale', stale: true } },
     { seq: 1, type: 'turn/start', time: 10, data: { turn: 1 } },
     { seq: 2, type: 'step/start', time: 11, data: { turn: 1, step: 1 } },
     {
@@ -689,14 +692,20 @@ test('DSH 0.4 compact copy drops environment/change and attaches to the source w
     },
     { seq: 5, type: 'step/end', time: 14, data: { turn: 1, step: 1 } },
     { seq: 6, type: 'turn/end', time: 15, data: { turn: 1, reason: { kind: 'completed' } } },
+    { seq: 7, type: 'environment/change', time: 16, data: { id: 'env-source', keep: 'yes' } },
   ]
   const docs = new Map([[sourceId, { header, events: structuredClone(events) }]])
+  const environments = new Map([
+    ['env-source', { resources: [{ kind: 'dir', path: sourceDir }] }],
+    ['env-default', { resources: [{ kind: 'dir', path: decoyDir }] }],
+  ])
   const { ctx, calls } = makeMutationContext({
     docs,
     workspaces: [
-      { id: 'ws-source', title: 'Source', path: sourceDir, sessionIds: [sourceId] },
+      { id: 'ws-source', title: 'Source', defaultEnvironmentId: 'env-default', sessionIds: [sourceId] },
       { id: 'ws-cwd-decoy', title: 'Decoy', path: decoyDir },
     ],
+    environments,
     snapshots: [{ header, location: { kind: 'jsonl', path: paths.logPath } }],
   })
 
@@ -707,14 +716,115 @@ test('DSH 0.4 compact copy drops environment/change and attaches to the source w
   const entry = result.compressed[0]
   assert.equal(entry.sourceTrashed, true)
   const copy = docs.get(entry.sessionId)
-  assert.equal(
-    copy.events.some((event) => event.type === 'environment/change'),
-    false,
+  const environmentsInCopy = copy.events.filter((event) => event.type === 'environment/change')
+  assert.equal(environmentsInCopy.length, 1, 'only the last environment/change survives compaction')
+  assert.deepEqual(environmentsInCopy[0].data, { id: 'env-source', keep: 'yes' })
+  assert.equal(environmentsInCopy[0].surfaceOp, undefined, 'environment/change is host-only')
+  assert.ok(
+    environmentsInCopy[0].seq < copy.events.find((event) => event.type === 'turn/start').seq,
+    'the environment event is in the prelude before the first turn',
   )
   assert.ok(
     copy.events.some((event) => event.type === 'system/message'),
     'compact starts with its protected system head',
   )
+  assert.equal(
+    copy.events.find((event) => ['system/message', 'user/message', 'assistant/message'].includes(event.type)).type,
+    'system/message',
+  )
   assert.deepEqual(calls.resolvedPaths, [], 'attachment must not fall back to a cwd lookup')
   assert.deepEqual(calls.attached, [{ workspaceId: 'ws-source', sessionId: entry.sessionId }])
+})
+
+test('DSH 0.4 compress copy of an ungrouped session stays ungrouped instead of joining by cwd', async (t) => {
+  const root = await tempRoot(t, 'compress-ungrouped')
+  const decoyDir = join(root, 'cwd-decoy')
+  const envDir = join(root, 'orphan-env')
+  await mkdir(decoyDir, { recursive: true })
+  await mkdir(envDir, { recursive: true })
+
+  for (const mode of ['compressed', 'compact']) {
+    const sourceId = `session-${mode}-ungrouped`
+    const paths = await makeSessionDir(root, sourceId)
+    const trashDir = join(root, `trash-${mode}`)
+    const header = { version: 4, id: sourceId, cwd: decoyDir, createdAt: 5000 }
+    const events = [
+      { seq: 0, type: 'environment/change', time: 5, data: { id: 'env-orphan', keep: 'yes' } },
+      { seq: 1, type: 'turn/start', time: 10, data: { turn: 1 } },
+      { seq: 2, type: 'step/start', time: 11, data: { turn: 1, step: 1 } },
+      {
+        seq: 3,
+        type: 'system/message',
+        time: 12,
+        data: {
+          turn: 1,
+          step: 1,
+          message: {
+            id: 'sys-head',
+            role: 'system',
+            source: { kind: 'system-prompt' },
+            content: [{ type: 'text', text: 'system head' }],
+          },
+        },
+        surfaceOp: 'append',
+      },
+      {
+        seq: 4,
+        type: 'user/message',
+        time: 13,
+        data: { id: 'm1', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'hi' }] },
+        surfaceOp: 'append',
+      },
+      {
+        seq: 5,
+        type: 'assistant/message',
+        time: 14,
+        data: {
+          turn: 1,
+          step: 1,
+          message: {
+            id: 'm2',
+            role: 'assistant',
+            source: { kind: 'model', provider: 'p', model: 'm' },
+            content: [{ type: 'text', text: 'hello' }],
+          },
+          stream: [],
+        },
+        surfaceOp: 'append',
+      },
+      { seq: 6, type: 'step/end', time: 15, data: { turn: 1, step: 1 } },
+      { seq: 7, type: 'turn/end', time: 16, data: { turn: 1, reason: { kind: 'completed' } } },
+    ]
+    const docs = new Map([[sourceId, { header, events: structuredClone(events) }]])
+    const environments = new Map([['env-orphan', { resources: [{ kind: 'dir', path: envDir }] }]])
+    const { ctx, calls } = makeMutationContext({
+      docs,
+      environments,
+      workspaces: [{ id: 'ws-cwd-decoy', title: 'Decoy', path: decoyDir }],
+      snapshots: [{ header, location: { kind: 'jsonl', path: paths.logPath } }],
+    })
+
+    const result = await compressSessions(ctx, { sessionIds: [sourceId], mode, trashDir })
+
+    assert.equal(result.skipped.length, 0, mode)
+    assert.equal(result.compressed.length, 1, mode)
+    const entry = result.compressed[0]
+    assert.equal(entry.sourceTrashed, true, mode)
+    assert.deepEqual(calls.attached, [], `${mode}: the cwd must not group the ungrouped copy`)
+    assert.deepEqual(calls.resolvedPaths, [], `${mode}: no path lookup may be attempted`)
+    assert.equal(
+      (await ctx.get('workspaceRegistry').list())[0].sessionIds.includes(entry.sessionId),
+      false,
+      `${mode}: the copy is not added to the workspace whose path matches its cwd`,
+    )
+    assert.ok(
+      entry.warnings.some((warning) => warning.includes('未分组')),
+      `${mode}: the ungrouped outcome is reported`,
+    )
+    const copy = docs.get(entry.sessionId)
+    assert.deepEqual(copy.events.find((event) => event.type === 'environment/change')?.data, {
+      id: 'env-orphan',
+      keep: 'yes',
+    })
+  }
 })

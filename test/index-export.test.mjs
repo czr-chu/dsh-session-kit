@@ -212,7 +212,13 @@ test('/export accepts the compressed mode and the tool exposes all three', async
   const res = await harness.call(jsonRequest('/session-kit/export', { sessionIds: ['s1'], mode: 'compressed' }))
   assert.equal(res.statusCode, 200)
   assert.equal(harness.state.buildCalls[0].mode, 'compressed')
-  assert.deepEqual(harness.state.tool.parameters.properties.mode.enum, ['full', 'compact', 'compressed'])
+  assert.deepEqual(harness.state.tool.parameters.properties.mode.enum, [
+    'full',
+    'compact',
+    'compressed',
+    'regroup',
+    'copy',
+  ])
 })
 
 test('/export falls back to the configured mode and rejects a missing scope', async () => {

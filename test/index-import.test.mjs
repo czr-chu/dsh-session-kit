@@ -58,8 +58,10 @@ function sha256(data) {
 function createHarness(options = {}) {
   const state = {
     route: undefined,
+    tool: undefined,
     rejection: undefined,
     importCalls: [],
+    fileCalls: [],
     written: [],
   }
   const persistence = {
@@ -104,6 +106,10 @@ function createHarness(options = {}) {
     },
   }
   const importer = {
+    async readImportFile(path, fileOptions) {
+      state.fileCalls.push({ path, ...fileOptions })
+      return { buffer: Buffer.from('PK-demo'), filename: 'a.zip', resolved: path }
+    },
     async importArchive(ctx, importOptions) {
       state.importCalls.push(importOptions)
       if (typeof importOptions.onProgress === 'function' && Array.isArray(options.progressEvents)) {
@@ -133,7 +139,15 @@ function createHarness(options = {}) {
     },
   }
   const services = new Map([
-    ['tools', { register: () => () => {} }],
+    [
+      'tools',
+      {
+        register: (definition) => {
+          state.tool = definition
+          return () => {}
+        },
+      },
+    ],
     ['webServer', webServer],
     ['connection', connection],
     ['sessionQuery', sessionQuery],
@@ -369,4 +383,23 @@ test('/import creates a real session from a real archive through the route', asy
   assert.notEqual(written.header.id, 'src-1', 'the imported session gets a fresh id')
   assert.equal(written.events.length, 3)
   assert.equal(name, 'dsh-session-kit')
+})
+
+test('the import tool lets an explicit workspaceId choose the workspace main directory', async () => {
+  const harness = createHarness()
+  const exec = { agent: { session: { header: { cwd: '/caller/workspace' } } } }
+
+  await harness.state.tool.execute({ action: 'import', path: '/tmp/a.zip', workspaceId: 'ws-target' }, exec)
+  assert.equal(harness.state.importCalls[0].workspaceId, 'ws-target')
+  assert.equal(harness.state.importCalls[0].cwd, undefined, 'caller cwd must not override the workspace target')
+  assert.equal(harness.state.fileCalls[0].cwd, '/caller/workspace', 'file resolution still has a fallback')
+
+  await harness.state.tool.execute(
+    { action: 'import', path: '/tmp/a.zip', workspaceId: 'ws-target', cwd: '/explicit/dir' },
+    exec,
+  )
+  assert.equal(harness.state.importCalls[1].cwd, '/explicit/dir', 'an explicit cwd still wins')
+
+  await harness.state.tool.execute({ action: 'import', path: '/tmp/a.zip' }, exec)
+  assert.equal(harness.state.importCalls[2].cwd, '/caller/workspace', 'no workspace target keeps the old cwd fallback')
 })

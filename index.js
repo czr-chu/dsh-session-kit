@@ -30,7 +30,7 @@
  *
  * Export/import options carried over the routes and the tool:
  * `includeAttachments` (pack referenced attachments), `includeWorkspaceFiles`
- * (pack whole workspace trees), `includeSubagents` (keep subagent transcripts;
+ * (pack followed-environment main folders), `includeSubagents` (keep subagent transcripts;
  * default false), `workspaceExclude` (extra workspace path patterns) and
  * `restoreWorkspaceFiles` (unpack the archive's workspaces/ tree into the
  * target directory).
@@ -700,10 +700,12 @@ async function dispatchRequest(ctx, settings, overrides, connection, req, res) {
           batchLimit: MAX_MANAGE_BATCH,
         },
         move: {
-          mode: 'copy-then-trash',
+          mode: 'membership-first',
+          defaultMode: 'regroup',
+          modes: ['regroup', 'copy'],
           batchLimit: MAX_MOVE_BATCH,
           newWorkspace: true,
-          note: '迁移会写入一个新 id 的会话（cwd=目标工作区）并读回验证，然后把源会话移入回收站；旧 id 失效，子代理转录不复制，源目录可从回收站恢复。目标可以是已有 workspaceId，或 newWorkspacePath/newWorkspaceTitle 新建工作区（路径必须是已存在的绝对目录；已注册路径报 workspace-exists）。',
+          note: '默认对已有 workspaceId 调整工作区归属（官方 detachSession/attachSession；保留会话 id、日志、起始目录和已记录的环境，不复制也不入回收站）。mode:"copy" 则写入新 id 的会话（cwd=目标工作区主目录，跟随目标环境）并读回验证，然后把源会话移入回收站；旧 id 失效，子代理转录不复制。newWorkspacePath 只能配合复制模式（新建工作区的环境不会被归属迁移的旧会话跟随；路径必须是已存在、且不是已有工作区主目录的绝对目录）。',
         },
         compress: {
           mode: 'copy-then-trash',
@@ -716,7 +718,7 @@ async function dispatchRequest(ctx, settings, overrides, connection, req, res) {
         workspaceArchives: {
           mode: 'archive-sessions-then-deregister',
           maxArchives: MAX_WORKSPACE_ARCHIVES,
-          note: '归档整个工作区会把其下所有会话标记为归档并写恢复清单，然后只移除工作区注册；目录、会话日志和工作区文件全部保留。恢复时重建/复用工作区注册、逐个 attach 会话，只取消本次归档的会话，原先已归档的状态会保留。有会话无法 attach 时记录保持 partial 以便重试。',
+          note: 'Session Kit 的“归档会话并移除工作区”会归档该工作区全部会话、写重建记录，然后移除工作区注册及其环境记录；目录、会话日志和工作区文件全部保留（DSH 0.4 没有原生工作区级归档）。重建会创建新建工作区/环境 id，逐个 attach 会话；旧会话仍指向旧环境，不会自动获得恢复后的额外文件夹，新会话才使用恢复的环境。有会话或环境目录无法恢复时记录保持 partial 以便重试。',
         },
         migration: {
           official: true,
@@ -1677,15 +1679,6 @@ async function handleTrashPurge(ctx, settings, overrides, req, res) {
  */
 async function handleMove(ctx, settings, overrides, req, res) {
   const payload = await readJsonBody(req, MAX_JSON_BODY_BYTES)
-  const regroup = payload.regroup === true
-  if (payload.confirm !== true) {
-    throw new SessionPortFormatError(
-      'confirm-required',
-      regroup
-        ? '归属迁移会改变会话所在工作区，需要 confirm:true；运行中的会话会被跳过'
-        : '迁移会把源会话移入回收站（可恢复），需要 confirm:true；活动会话、子代理转录和旧格式会话会被跳过',
-    )
-  }
   const workspaceId = optionalString(payload.workspaceId, 'workspaceId')
   const newWorkspacePath = optionalString(payload.newWorkspacePath, 'newWorkspacePath')
   const newWorkspaceTitle = optionalString(payload.newWorkspaceTitle, 'newWorkspaceTitle')
@@ -1709,8 +1702,26 @@ async function handleMove(ctx, settings, overrides, req, res) {
   if (typeof move.moveSessions !== 'function') {
     throw new SessionPortFormatError('unavailable', '会话迁移模块不可用')
   }
+  const hasNewWorkspace = newWorkspacePath !== undefined
+  const moveMode =
+    typeof move.resolveMoveMode === 'function'
+      ? move.resolveMoveMode({ mode: payload.mode, regroup: payload.regroup, hasNewWorkspace })
+      : payload.mode === 'copy' ||
+          payload.regroup === false ||
+          (payload.mode === undefined && payload.regroup === undefined && hasNewWorkspace)
+        ? 'copy'
+        : 'regroup'
+  if (payload.confirm !== true) {
+    throw new SessionPortFormatError(
+      'confirm-required',
+      moveMode === 'regroup'
+        ? '调整工作区归属会改变会话所在工作区，需要 confirm:true；运行中的会话会被跳过。不会复制或删除日志，也不会改变会话的起始目录或文件夹集合'
+        : '复制到工作区会生成新会话 id，并把源会话移入回收站（可恢复），需要 confirm:true；运行中的会话、子代理转录和旧格式会话会被跳过',
+    )
+  }
   const moved = await move.moveSessions(ctx, {
     sessionIds,
+    mode: moveMode,
     ...(workspaceId !== undefined
       ? { workspaceId }
       : {
@@ -1719,7 +1730,6 @@ async function handleMove(ctx, settings, overrides, req, res) {
             ...(newWorkspaceTitle !== undefined ? { title: newWorkspaceTitle } : {}),
           },
         }),
-    ...(regroup ? { regroup: true } : {}),
     ...trashOptions(settings),
   })
   sendJson(res, 200, { ok: true, ...moved })
@@ -1807,7 +1817,7 @@ async function handleWorkspaceArchive(ctx, overrides, req, res) {
   if (payload.confirm !== true) {
     throw new SessionPortFormatError(
       'confirm-required',
-      '归档整个工作区会移除工作区注册（目录与会话日志保留，可从归档记录恢复），需要 confirm:true',
+      '归档会话并移除工作区会同时移除工作区注册及其环境记录（目录、会话日志和文件保留；重建会生成新的环境 id，旧会话不会自动跟随新环境），需要 confirm:true',
     )
   }
   const workspaceId = optionalString(payload.workspaceId, 'workspaceId', { required: true })
@@ -1896,10 +1906,11 @@ function safeBackupFilename(filename) {
 /**
  * `POST /session-kit/export-workspace` — back up one workspace as ONE ZIP.
  *
- * Body: `{ workspaceId: string, mode?: 'full'|'compact', includeAttachments?,
- * includeSubagents?, workspaceExclude? }`. The backup contains every main
- * session of that workspace plus the whole workspace file tree, packed once
- * (sensitive files/build caches excluded, symlinks skipped). Session-scoped
+ * Body: `{ workspaceId: string, mode?: 'full'|'compact'|'compressed', includeAttachments?,
+ * includeSubagents?, workspaceExclude? }`. The backup defaults to full session
+ * logs and contains every main session of that workspace plus its main-folder
+ * tree, packed once (extra environment folders are reported as not included;
+ * sensitive files/build caches excluded, symlinks skipped). Session-scoped
  * `/export` keeps its existing behavior.
  * @param {object} ctx - the plugin context.
  * @param {object} settings - resolved settings.
@@ -1924,7 +1935,7 @@ async function handleExportWorkspace(ctx, settings, overrides, req, res) {
   try {
     result = await backup.buildWorkspaceBackup(ctx, {
       workspaceId,
-      mode: exportModeOf(payload.mode, settings.defaultMode),
+      mode: payload.mode === undefined ? 'full' : payload.mode,
       includeAttachments: booleanFlag(payload.includeAttachments, settings.includeAttachments),
       includeSubagents: booleanFlag(payload.includeSubagents, settings.includeSubagents),
       workspaceExclude: stringList(payload.workspaceExclude, settings.workspaceExclude),
@@ -2123,7 +2134,7 @@ function statusOf(error) {
   )
     return 404
   if (code === 'too-large') return 413
-  if (code === 'active' || code === 'environment-in-use') return 409
+  if (code === 'active' || code === 'environment-in-use' || code === 'workspace-ambiguous') return 409
   if (code === 'trash-manifest-missing') return 409
   if (code === 'share-fetch' || code === 'share-api' || code === 'timeout') return 502
   if (
@@ -2173,21 +2184,21 @@ function registerTool(ctx, settings, overrides) {
           'Manage DSH conversations as session archives.',
           'action=list summarizes workspaces and sessions (archived rows are marked).',
           'action=export writes selected sessions (or all) as ONE ZIP under a plugin-owned folder and returns its path; mode=compact keeps only the conversational spine, mode=compressed keeps every event and tool call but truncates oversized string payloads and drops streamed deltas, mode=full keeps the complete session logs.',
-          'Export can optionally pack whole workspace trees (includeWorkspaceFiles) while excluding VCS/build caches and secret files, and can include subagent transcripts (includeSubagents, default false).',
+          'Export can optionally pack the main folders of the followed environments (includeWorkspaceFiles) while excluding VCS/build caches and secret files; extra environment folders are reported as not included. It can include subagent transcripts (includeSubagents, default false).',
           "action=import creates NEW sessions from an archive produced by this plugin or by DSH's built-in session-log export; it never modifies or deletes an existing session, never imports subagent transcripts, and can restore the archive's workspace files into the target directory (restoreWorkspaceFiles). Archived/pinned flags in the archive are re-applied best-effort; pass skipDuplicates=true (or ?skipDuplicates=1) to skip source ids that already exist locally, and ?progress=ndjson to stream one JSON line per committed session.",
           "action=archive / action=unarchive toggle a session's archived state; action=delete moves sessions into <DSH_HOME>/session-kit-trash and requires confirm:true plus explicit session ids. The related-files handling is experimental: pass removeFiles:true together with an explicit selectedFiles list to move only those files; permanent:true erases the session directories and selected files irreversibly (also requires confirm:true).",
           'action=migrate upgrades legacy session logs through DSH\'s official migration chain; sessionIds are explicit ids, or "all" (which requires confirm:true). The old generation is kept and a failed session stays unchanged.',
           'action=files previews the workspace files a deletion would move for the selected sessions; the derivation is best effort (shell redirections, PTC scripts and files only mentioned in text cannot be discovered) and shared workspace files may be affected.',
           "action=detail reports each session's storage size, format status and archived state for up to 100 explicit ids; it reads through the same session service as the panel's detail view and writes nothing.",
           'action=trash_list inventories the trash directory (each delete writes an operation manifest); action=trash_restore moves the recorded session directories back to their original project directory, skips a target that already exists and re-registers workspace/archive/pin state, and action=trash_purge permanently erases selected operations (or "all") and requires confirm:true.',
-          'action=move by default copies the selected sessions into a destination workspace as NEW sessions (new ids, header.cwd = target path), reads each copy back, then moves the SOURCE session directories into the trash directory; pass regroup:true to change workspace membership with the official detachSession/attachSession instead (keeps the id, cwd, and recorded environment; no copy or trash); a source that is live, running, a subagent transcript or an older format is skipped before copying, and a copy that fails verification leaves its source untouched. The destination is an existing workspaceId, or a new workspace registered from an absolute existing workspacePath (workspaceTitle optional; an already-registered path is refused). A move is reversible by restoring the trash operation. It requires confirm:true.',
-          'action=compress rewrites selected sessions into NEW session ids (the source id stops working) and moves the SOURCE sessions into the trash directory after each copy reads back, so a compression is reversible by restoring the trash operation. mode=compact keeps only user messages and final answers; mode=compressed keeps every event and tool-call structure, clears streamed deltas and truncates oversized strings (default). Both modes are lossy and never rewrite a session in place. Live/running sessions, subagent transcripts and older-format logs are skipped before any write. It requires confirm:true.',
+          'action=move is membership-first on DSH 0.4: with an existing workspaceId (mode omitted or mode:"regroup"), it uses the official detachSession/attachSession to change workspace membership and keeps the session id, log, start folder and recorded environment (mode:"regroup" requires an existing workspace and never creates a new id, copy or trash entry). Use mode:"copy" (or regroup:false) to relocate conversations: it writes NEW sessions starting in the target workspace main folder and following its environment, reads each copy back, then moves the SOURCE session directories into the trash directory; a source that is running, a subagent transcript or an older format is skipped before copying, and a copy that fails verification leaves its source untouched. A new destination can only use copy mode and is registered from an absolute existing workspacePath (workspaceTitle optional; a path that is already a workspace main folder is refused). Copy moves are reversible by restoring the trash operation. It requires confirm:true.',
+          'action=compress rewrites selected sessions into NEW session ids (the source id stops working) and moves the SOURCE sessions into the trash directory after each copy reads back, so a compression is reversible by restoring the trash operation. mode=compact keeps only user messages and final answers; mode=compressed keeps every event and tool-call structure, clears streamed deltas and truncates oversized strings (default). Both modes are lossy and never rewrite a session in place. Running sessions, subagent transcripts and older-format logs are skipped before any write. It requires confirm:true.',
           'action=delete with removeFiles:true requires selectedFiles (absolute paths from the files preview) and moves only those derived files; preview with action=files first and keep confirm:true. Without permanent:true nothing is erased.',
           'action=import_share imports a DeepSeek share conversation (chat.deepseek.com/share/<id> link or bare share id) as a NEW session; pass workspaceId to choose the target workspace, otherwise cwd or the deployment default directory is used.',
-          'action=export_workspace backs up one or more workspaces as separate ZIPs: every main session in each workspace plus its whole file tree (sensitive files/build caches excluded, symlinks not followed). Pass workspaceIds for a batch (max 20) or a single workspaceId; the session-scoped export action keeps its behavior.',
+          'action=export_workspace backs up one or more workspaces as separate ZIPs: every main session in each workspace (full log by default) plus its main-folder tree (extra environment folders are not included; sensitive files/build caches excluded, symlinks not followed). Pass workspaceIds for a batch (max 20) or a single workspaceId; the session-scoped export action keeps its behavior.',
           'action=attachment_report scans up to 300 sessions read-only and reports attachment references whose host file no longer exists; it never deletes anything and returns missing and unverifiable reference counts.',
-          'action=workspace_archive_list lists whole-workspace archive records (workspace title/path, session count, archived/pinned counts, partial restore state); it writes nothing.',
-          'action=workspace_archive archives every attached session of one workspace, writes a restore manifest under <DSH_HOME>/session-kit-workspace-archive, then removes the workspace registration only; the directory, session logs and workspace files stay in place, and active sessions are refused. It requires confirm:true and workspaceId. Restore with action=workspace_restore.',
+          'action=workspace_archive_list lists Session Kit reconstruction records (workspace title/path, session count, archived/pinned counts, pending session/environment state); it writes nothing.',
+          'action=workspace_archive archives every attached session of one workspace, writes a Session Kit reconstruction record under <DSH_HOME>/session-kit-workspace-archive, then removes the workspace registration and its environment record; directories, session logs and workspace files stay in place, and active sessions are refused. Restoring creates a new environment id, so existing sessions keep pointing at the old environment and do not gain restored extra folders; new sessions use the restored environment. It requires confirm:true and workspaceId. Restore with action=workspace_restore.',
           'action=workspace_restore recreates or reuses the workspace at the recorded path, attaches its sessions, unarchives only the sessions the archive archived, restores pinning, and removes the manifest only when every session was attached; sessions that cannot be attached leave the record in partial state for a retry.',
         ].join(' '),
         parameters: {
@@ -2218,13 +2229,13 @@ function registerTool(ctx, settings, overrides) {
                 'import_share',
               ],
               description:
-                "list: summarize sessions. export: save selected sessions as one ZIP. export_workspace: back up one whole workspace (sessions + file tree) as one ZIP. import: create new sessions from a ZIP or JSONL archive. archive/unarchive: toggle archived state. delete: move sessions to the trash directory. migrate: upgrade legacy session logs through DSH's official migration chain. files: preview the workspace files a deletion would move. detail: report each session's storage size, format status and archived state (bounded by the same 100-id cap as the detail route). trash_list: inventory recoverable trash operations. trash_restore: move recorded session directories back (never overwrites). trash_purge: permanently erase trash operations (requires confirm:true). move: copy sessions into a destination workspace (new ids) then trash the sources (requires confirm:true and workspaceId, or workspacePath to register a new workspace). compress: create compact/compressed copies under new ids then trash the sources (lossy; requires confirm:true; mode defaults to compressed). workspace_archive_list: list whole-workspace archive records. workspace_archive: archive all sessions of one workspace and remove its registration only (requires confirm:true and workspaceId; directory/logs are kept). workspace_restore: restore one workspace archive by archiveId and reattach its sessions. attachment_report: read-only scan of attachment references whose host files no longer resolve (limit defaults to 300 sessions; nothing is deleted). import_share: import a DeepSeek share link as a new session.",
+                'list: summarize sessions. export: save selected sessions as one ZIP. export_workspace: back up one or more workspaces (sessions + main-folder file tree) as separate ZIPs. import: create new sessions from a ZIP or JSONL archive; pass workspaceId to target a workspace explicitly. archive/unarchive: toggle archived state. delete: move sessions to the trash directory. migrate: upgrade legacy session logs through DSH\'s official migration chain. files: preview the workspace files a deletion would move. detail: report each session\'s storage size, format status and archived state (bounded by the same 100-id cap as the detail route). trash_list: inventory recoverable trash operations. trash_restore: move recorded session directories back (never overwrites). trash_purge: permanently erase trash operations (requires confirm:true). move: by default change workspace membership with the official detachSession/attachSession (keeps id/cwd/environment; no copy or trash; requires an existing workspaceId); pass mode:"copy" to create new-id sessions in the target workspace main folder and trash the sources (use this for a new workspacePath). compress: create compact/compressed copies under new ids then trash the sources (lossy; requires confirm:true; mode defaults to compressed). workspace_archive_list: list Session Kit reconstruction records. workspace_archive: archive all sessions of one workspace, then remove its registration and environment record (directories/logs stay; restore creates a new environment id and does not rebind old sessions; requires confirm:true and workspaceId). workspace_restore: reconstruct one workspace from an archiveId and reattach its sessions. attachment_report: read-only scan of attachment references whose host files no longer resolve (limit defaults to 300 sessions; nothing is deleted). import_share: import a DeepSeek share link as a new session.',
             },
             mode: {
               type: 'string',
-              enum: ['full', 'compact', 'compressed'],
+              enum: ['full', 'compact', 'compressed', 'regroup', 'copy'],
               description:
-                'export/export_workspace: full keeps complete logs; compact keeps only the conversation (default from plugin config). compress: compact keeps only user messages and final answers, compressed keeps every event and tool-call structure while clearing streamed deltas and truncating oversized strings (default compressed); full is refused.',
+                'export: full keeps complete logs; compact keeps only the conversation (default from plugin config); compressed keeps every event with truncated output. export_workspace: defaults to full regardless of the plugin-default general export mode. compress: compact keeps only user messages and final answers, compressed keeps every event and tool-call structure while clearing streamed deltas and truncating oversized strings (default compressed); full is refused. move: regroup changes workspace membership with the official detachSession/attachSession (keeps the session id, log, cwd and recorded environment; no copy/trash; existing workspaceId only); copy creates new-id sessions starting in the target workspace main folder/following its environment, then trashes the sources. Move defaults: regroup for an existing workspaceId, copy for workspacePath (new workspace).',
             },
             sessionIds: {
               oneOf: [
@@ -2241,12 +2252,12 @@ function registerTool(ctx, settings, overrides) {
             workspaceId: {
               type: 'string',
               description:
-                'import_share: target workspace id (resolved through the workspace registry); otherwise cwd or the deployment default directory is used. export_workspace: one workspace to back up (required unless workspaceIds is given). workspace_archive: the workspace to archive (required). move: the destination workspace (an existing workspace id; exactly one of workspaceId or workspacePath).',
+                'import: optional target workspace id; unknown ids are refused instead of guessing from cwd. import_share: target workspace id (resolved through the workspace registry); otherwise cwd or the deployment default directory is used. export_workspace: one workspace to back up (required unless workspaceIds is given). workspace_archive: the workspace to archive (required). move: an existing destination workspace id; with mode omitted or mode:"regroup" this is the default membership-only move. Exactly one of workspaceId or workspacePath.',
             },
             workspacePath: {
               type: 'string',
               description:
-                'move only: absolute path of an existing directory to register as a NEW workspace and move the sessions into; mutually exclusive with workspaceId. An already-registered path is refused (workspace-exists).',
+                'move only: absolute path of an existing directory to register as a NEW workspace; forces copy mode and is mutually exclusive with workspaceId. A path that is already a workspace main folder is refused (workspace-exists); new copy sessions start in it.',
             },
             workspaceTitle: {
               type: 'string',
@@ -2275,7 +2286,7 @@ function registerTool(ctx, settings, overrides) {
             includeWorkspaceFiles: {
               type: 'boolean',
               description:
-                "export only: also pack the selected sessions' workspace file tree (sensitive files and build caches are excluded).",
+                "export only: also pack the main folders of the selected sessions' followed environments (extra environment folders are not included; sensitive files and build caches are excluded).",
             },
             workspaceExclude: {
               type: 'array',
@@ -2296,17 +2307,17 @@ function registerTool(ctx, settings, overrides) {
             regroup: {
               type: 'boolean',
               description:
-                'move only: change workspace membership with the official detachSession/attachSession (keeps the session id, cwd, and recorded environment; no copy, no trash). Default false copies to a new id and moves the source to trash.',
+                'move only: legacy alias for mode; prefer mode. true = regroup, false = copy. If both mode and regroup are given they must agree; an opposite value is refused.',
             },
             confirm: {
               type: 'boolean',
               description:
-                'delete: must be true (and a second confirmation is required for permanent:true). migrate with sessionIds="all": must be true. move: must be true (the source sessions are moved into the trash directory). compress: must be true (a new session id is written and the source moves into the trash directory). workspace_archive: must be true (the workspace registration is removed; the directory and logs are kept).',
+                'delete: must be true (and a second confirmation is required for permanent:true). migrate with sessionIds="all": must be true. move: must be true (regroup only changes workspace membership; copy creates new ids and moves the sources to trash). compress: must be true (a new session id is written and the source moves into the trash directory). workspace_archive: must be true (the workspace registration and environment record are removed; the directories and logs are kept).',
             },
             stopActivity: {
               type: 'boolean',
               description:
-                'archive only: stop running activity before archiving (a live session is refused otherwise).',
+                'archive only: stop running activity before archiving (a running session is refused otherwise).',
             },
             removeFiles: {
               type: 'boolean',
@@ -2355,7 +2366,7 @@ function registerTool(ctx, settings, overrides) {
             cwd: {
               type: 'string',
               description:
-                'import only: target working directory for the new sessions and any restored workspace files (defaults to the current session directory).',
+                'import only: target working directory for the new sessions and restored workspace files. With workspaceId omitted it defaults to the current session directory; with workspaceId it defaults to that workspace main directory; an explicit cwd overrides both.',
             },
           },
           required: ['action'],
@@ -2413,14 +2424,22 @@ function registerTool(ctx, settings, overrides) {
               throw new Error('session_kit: import 需要 path 参数（会话归档路径）')
             }
             const importer = await loadImport(overrides)
-            const targetCwd = await cwdOf(ctx, helpers, exec, args.cwd)
+            const requestedWorkspaceId = typeof args.workspaceId === 'string' ? args.workspaceId.trim() : ''
+            const explicitCwd = typeof args.cwd === 'string' && args.cwd.trim() !== '' ? args.cwd.trim() : undefined
+            const fileCwd = explicitCwd ?? (await cwdOf(ctx, helpers, exec, undefined))
+            // A workspaceId target must let the importer choose that workspace's
+            // main directory. Passing the caller's cwd as well would override it:
+            // the imported session would be attached to workspace B but start in
+            // workspace A and restore files there. Only an explicit cwd overrides.
+            const importCwd = requestedWorkspaceId !== '' && explicitCwd === undefined ? undefined : fileCwd
             const file = await importer.readImportFile(path, {
-              cwd: targetCwd,
+              cwd: fileCwd,
               maxImportBytes: settings.maxImportBytes,
             })
             const result = await importer.importArchive(ctx, {
               buffer: file.buffer,
-              cwd: targetCwd,
+              ...(importCwd !== undefined ? { cwd: importCwd } : {}),
+              ...(requestedWorkspaceId !== '' ? { workspaceId: requestedWorkspaceId } : {}),
               restoreWorkspaceFiles: booleanFlag(args.restoreWorkspaceFiles, settings.restoreWorkspaceFiles),
               skipDuplicates: booleanFlag(args.skipDuplicates, false),
               maxImportBytes: settings.maxImportBytes,
@@ -2860,14 +2879,6 @@ function trashPurgeText(result) {
  * @returns {Promise<string>} summary text.
  */
 async function runMoveTool(ctx, settings, overrides, args) {
-  const regroup = args.regroup === true
-  if (args.confirm !== true) {
-    throw new Error(
-      regroup
-        ? 'session_kit: move regroup 需要 confirm:true（只改变工作区归属）'
-        : 'session_kit: move 需要 confirm:true（源会话会移入回收站，可从回收站恢复）',
-    )
-  }
   const workspaceId = typeof args.workspaceId === 'string' ? args.workspaceId.trim() : ''
   const workspacePath = typeof args.workspacePath === 'string' ? args.workspacePath.trim() : ''
   const workspaceTitle = typeof args.workspaceTitle === 'string' ? args.workspaceTitle.trim() : ''
@@ -2888,12 +2899,28 @@ async function runMoveTool(ctx, settings, overrides, args) {
   if (typeof move.moveSessions !== 'function') {
     throw new Error('session_kit: 会话迁移模块不可用')
   }
+  const hasNewWorkspace = workspacePath !== ''
+  const moveMode =
+    typeof move.resolveMoveMode === 'function'
+      ? move.resolveMoveMode({ mode: args.mode, regroup: args.regroup, hasNewWorkspace })
+      : args.mode === 'copy' ||
+          args.regroup === false ||
+          (args.mode === undefined && args.regroup === undefined && hasNewWorkspace)
+        ? 'copy'
+        : 'regroup'
+  if (args.confirm !== true) {
+    throw new Error(
+      moveMode === 'regroup'
+        ? 'session_kit: move 需要 confirm:true（调整归属只改变工作区归属，不复制或删除日志）'
+        : 'session_kit: move 需要 confirm:true（复制到工作区会生成新 id，源会话移入回收站，可从回收站恢复）',
+    )
+  }
   const outcome = await move.moveSessions(ctx, {
     sessionIds,
+    mode: moveMode,
     ...(workspaceId !== ''
       ? { workspaceId }
       : { newWorkspace: { path: workspacePath, ...(workspaceTitle !== '' ? { title: workspaceTitle } : {}) } }),
-    ...(regroup ? { regroup: true } : {}),
     ...trashOptions(settings),
   })
   return moveToolText(outcome)
@@ -2911,19 +2938,19 @@ function moveToolText(outcome) {
   const label =
     typeof target.title === 'string' && target.title !== '' ? target.title : String(target.workspaceId ?? '')
   const created = target.created === true ? '（本次新建工作区）' : ''
-  const regrouped = outcome?.regrouped === true
+  const regrouped = outcome?.mode === 'regroup' || outcome?.regrouped === true
   const lines = [
-    `迁移目标：${label}（${String(target.workspaceId ?? '')}）→ ${String(target.path ?? '')}${created}`,
+    `目标工作区：${label}（${String(target.workspaceId ?? '')}）→ ${String(target.path ?? '')}${created}`,
     regrouped
-      ? `归属迁移（保留 id）：成功 ${moved.length} 个，跳过 ${skipped.length} 个`
-      : `迁移：成功 ${moved.length} 个，跳过 ${skipped.length} 个`,
+      ? `调整工作区归属（保留 id）：成功 ${moved.length} 个，跳过 ${skipped.length} 个`
+      : `复制到工作区（新 id）：成功 ${moved.length} 个，跳过 ${skipped.length} 个`,
   ]
   for (const entry of moved) {
     if (regrouped) {
       lines.push(
         entry.unchanged === true
           ? `- ${entry.sessionId} 已在目标工作区`
-          : `- ${entry.sessionId} 已加入目标工作区（保留 id，仅调整归属）`,
+          : `- ${entry.sessionId} 已调整到目标工作区（保留 id，仅调整归属）`,
       )
       continue
     }
@@ -2931,13 +2958,13 @@ function moveToolText(outcome) {
     lines.push(`- ${entry.sourceId} → ${entry.sessionId}（${entry.eventCount ?? 0} 个事件，${state}）`)
   }
   const reasons = {
-    active: '活动会话',
+    active: '正在运行的会话',
     subagent: '子代理转录',
     'format-version': '旧格式',
     'read-failed': '读取失败',
     'write-failed': '写入失败',
     'verify-failed': '读回验证失败',
-    'move-failed': '迁移失败',
+    'move-failed': '操作失败',
   }
   for (const entry of skipped) {
     const reason = reasons[entry.reason] ?? entry.reason
@@ -3102,12 +3129,28 @@ function listToolText(sessions, workspaces) {
   const lines = [`工作区 ${workspaces.length} 个，会话 ${sessions.length} 个`]
   for (const workspace of workspaces) {
     const title = typeof workspace.title === 'string' && workspace.title !== '' ? workspace.title : workspace.path
-    lines.push(`- [工作区] ${String(title ?? workspace.workspaceId)}（${workspace.sessionIds?.length ?? 0} 个会话）`)
+    const id = typeof workspace.workspaceId === 'string' ? workspace.workspaceId : String(workspace.id ?? '')
+    const directories = Array.isArray(workspace.directories)
+      ? workspace.directories.filter((dir) => typeof dir === 'string' && dir !== '')
+      : typeof workspace.path === 'string' && workspace.path !== ''
+        ? [workspace.path]
+        : []
+    const parts = [`[工作区] ${String(title ?? id)}`]
+    if (id !== '') parts.push(`id=${id}`)
+    if (directories.length > 0) parts.push(`主目录=${directories[0]}`)
+    if (directories.length > 1) parts.push(`+${directories.length - 1} 文件夹`)
+    parts.push(`${workspace.sessionIds?.length ?? 0} 个会话`)
+    lines.push(`- ${parts.join(' | ')}`)
   }
   const shown = sessions.slice(0, 80)
   for (const session of shown) {
     const parts = [`${session.id}`, session.title ?? '(无标题)']
     if (typeof session.cwd === 'string' && session.cwd !== '') parts.push(session.cwd)
+    if (typeof session.workspaceId === 'string' && session.workspaceId !== '') {
+      parts.push(
+        `工作区=${typeof session.workspaceTitle === 'string' && session.workspaceTitle !== '' ? session.workspaceTitle : session.workspaceId}`,
+      )
+    }
     if (typeof session.eventCount === 'number' && session.eventCount > 0) parts.push(`${session.eventCount} 事件`)
     if (session.running === true) parts.push('运行中')
     if (session.archived === true) parts.push('已归档')
@@ -3201,7 +3244,7 @@ async function runWorkspaceExportTool(ctx, settings, overrides, args) {
     try {
       const result = await backup.buildWorkspaceBackup(ctx, {
         workspaceId,
-        mode: exportModeOf(args.mode, settings.defaultMode),
+        mode: args.mode === undefined ? 'full' : args.mode,
         includeAttachments: booleanFlag(args.includeAttachments, settings.includeAttachments),
         includeSubagents: booleanFlag(args.includeSubagents, settings.includeSubagents),
         workspaceExclude: stringList(args.workspaceExclude, settings.workspaceExclude),
@@ -3311,7 +3354,7 @@ function workspaceExportBatchToolText(exported, failed) {
  * @returns {Promise<string>} human-readable report.
  */
 /**
- * Run `workspace_archive_list`: read-only listing of whole-workspace archives.
+ * Run `workspace_archive_list`: read-only listing of Session Kit reconstruction records.
  * @param {object} ctx - the plugin context.
  * @param {object | undefined} overrides - module injection seam.
  * @returns {Promise<string>} summary text.
@@ -3333,7 +3376,7 @@ async function runWorkspaceArchiveListTool(ctx, overrides) {
 async function runWorkspaceArchiveTool(ctx, overrides, args) {
   if (args.confirm !== true) {
     throw new Error(
-      'session_kit: workspace_archive 需要 confirm:true（会移除工作区注册；目录、会话日志和工作区文件都保留，可从归档记录恢复）',
+      'session_kit: workspace_archive 需要 confirm:true（会归档会话并移除工作区及其环境记录；目录、日志和文件保留；重建记录不会让旧会话重新跟随新环境）',
     )
   }
   const workspaceId = typeof args.workspaceId === 'string' ? args.workspaceId.trim() : ''
@@ -3368,11 +3411,11 @@ async function runWorkspaceRestoreTool(ctx, overrides, args) {
  * @returns {string} summary text.
  */
 function workspaceArchiveListText(listed) {
-  const lines = [`工作区归档：${listed.archives.length} 个（根目录 ${listed.archiveRoot}）`]
+  const lines = [`Session Kit 重建记录：${listed.archives.length} 个（根目录 ${listed.archiveRoot}）`]
   for (const archive of listed.archives) {
     const workspace = archive.workspace ?? {}
     const title = typeof workspace.title === 'string' && workspace.title !== '' ? workspace.title : workspace.path
-    const status = archive.status === 'partial' ? 'partial（有会话待恢复）' : 'ready'
+    const status = archive.status === 'partial' ? 'partial（有会话或环境目录待恢复）' : '可重建'
     lines.push(
       `- ${archive.archiveId}：「${title}」${workspace.path ?? ''}（${archive.sessionCount} 个会话，${archive.preArchivedCount} 个原本已归档，${archive.pinnedCount} 个置顶，${status}；归档于 ${archive.archivedAt || '未知时间'}）`,
     )
@@ -3392,9 +3435,10 @@ function workspaceArchiveText(archived) {
   const workspace = archived.archive.workspace ?? {}
   const title = typeof workspace.title === 'string' && workspace.title !== '' ? workspace.title : workspace.path
   const lines = [
-    `已归档整个工作区「${title}」（${workspace.id ?? workspace.workspaceId ?? ''}）：${archived.archivedCount} 个会话新归档，${archived.alreadyArchivedCount} 个原本已归档。`,
-    `工作区注册已移除；目录和会话日志保留在 ${workspace.path ?? ''}。`,
-    `恢复：action=workspace_restore archiveId=${archived.archive.archiveId}`,
+    `已归档会话并移除工作区「${title}」（${workspace.id ?? workspace.workspaceId ?? ''}）：${archived.archivedCount} 个会话新归档，${archived.alreadyArchivedCount} 个原本已归档。`,
+    `工作区注册及其环境记录已移除；目录、会话日志和工作区文件保留在 ${workspace.path ?? ''}。`,
+    '注意：重建会生成新的环境 id；旧会话仍指向旧环境，不会获得重建后环境的额外文件夹，新会话才会使用。',
+    `重建：action=workspace_restore archiveId=${archived.archive.archiveId}`,
   ]
   return lines.join('\n')
 }
@@ -3409,11 +3453,13 @@ function workspaceRestoreText(restored) {
     typeof restored.workspace.title === 'string' && restored.workspace.title !== ''
       ? restored.workspace.title
       : restored.workspace.path
+  const pendingResourceCount = Array.isArray(restored.pendingResourcePaths) ? restored.pendingResourcePaths.length : 0
+  const pendingSessionCount = restored.pendingSessionIds?.length ?? 0
   const lines = [
     `已${restored.workspace.reused ? '复用' : '重建'}工作区「${title}」（${restored.workspace.workspaceId}）：attach ${restored.restored.length} 个会话。`,
     restored.completed
-      ? '所有会话已恢复，归档记录已清理。'
-      : `仍有 ${restored.pendingSessionIds?.length ?? 0} 个会话未能 attach，归档记录保留为 partial，可稍后重试。`,
+      ? '所有会话与环境目录已恢复，重建记录已清理。'
+      : `仍有 ${pendingSessionCount} 个会话未能 attach、${pendingResourceCount} 个环境目录未能恢复，重建记录保留为 partial，可稍后重试。`,
   ]
   for (const skipped of restored.skipped) {
     lines.push(`- 未恢复 ${skipped.id}：${skipped.reason}（${skipped.message}）`)

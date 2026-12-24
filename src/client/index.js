@@ -68,7 +68,7 @@ const zh = {
   'panel.exportCardHint': '打包所选会话；精简模式体积更小，全量模式保留完整历史。',
   'panel.importCardHint': '导入会话包，或从 DeepSeek 公开分享链接新建会话。',
   'panel.workspaceBackupSection': '工作区备份',
-  'panel.workspaceBackupHint': '把一个工作区的全部会话与整个工作区文件树打包为一个 ZIP。',
+  'panel.workspaceBackupHint': '把一个工作区名下的主会话与主文件夹打包为一个 ZIP；其他环境文件夹不会包含。',
   'panel.workspaceBackupSelect': '工作区',
   'panel.workspaceBackupPlaceholder': '选择要备份的工作区',
   'panel.workspaceBackupButton': '备份工作区',
@@ -77,47 +77,50 @@ const zh = {
   'panel.workspaceBackupFailed': '工作区备份失败',
   'panel.workspaceBackupNoTarget': '请选择要备份的工作区。',
   'panel.workspaceBackupSaved': '已下载：{filename}',
-  'panel.workspaceBackupNote': '包含该工作区的主会话与整个文件树；敏感文件与依赖/构建目录会被跳过。',
+  'panel.workspaceBackupNote':
+    '会话使用完整日志（不含子代理转录；附件跟随上方 Include attachments 选项）。只包含主文件夹，其他环境文件夹、敏感文件、依赖/构建目录不会包含。',
   'panel.workspaceBackupSelectAll': '全选工作区',
   'panel.workspaceBackupSelected': '已选择 {count} 个工作区',
   'panel.workspaceBackupPartial': '已导出 {done} 个工作区，{failed} 个失败',
   'panel.workspaceBackupFailedLine': '{workspace}：{message}',
   'panel.workspaceArchiveSection': '工作区归档',
   'panel.workspaceArchiveHint':
-    '独立于中部的“归档会话”：这是工作区级操作，会归档该工作区下的全部会话并移除工作区注册；目录、会话日志和工作区文件保留，之后可整体恢复。',
+    'DSH 0.4 没有工作区级归档：这里会归档该工作区的全部会话、写一份 Session Kit 重建记录，再移除工作区及其环境记录。目录、会话日志和文件保留；恢复会重建工作区并生成新的环境 id，旧会话仍指向旧环境，不会自动获得恢复后的额外文件夹。',
   'panel.workspaceArchiveSelect': '工作区',
-  'panel.workspaceArchiveButton': '归档整个工作区',
+  'panel.workspaceArchivePlaceholder': '选择要归档并移除的工作区…',
+  'panel.workspaceArchiveButton': '归档会话并移除工作区…',
   'panel.workspaceArchiveNoTarget': '没有可归档的工作区。',
-  'panel.workspaceArchiveActive': '该工作区有 {count} 个会话正在运行，停止后才能归档整个工作区。',
-  'panel.workspaceArchiveTitle': '归档整个工作区',
+  'panel.workspaceArchiveActive': '该工作区有 {count} 个会话正在运行，停止后才能归档会话并移除工作区。',
+  'panel.workspaceArchiveTitle': '归档会话并移除工作区',
   'panel.workspaceArchiveBody':
-    '将归档「{title}」下的 {count} 个会话，并移除工作区注册。目录、会话日志和工作区文件都会保留，之后可以恢复这个工作区。',
+    '将归档「{title}」下的 {count} 个会话，移除工作区注册及其环境记录，并写一份 Session Kit 重建记录。目录、会话日志和工作区文件都会保留。恢复时会创建新的环境 id：旧会话仍指向旧环境，不会获得恢复后的额外文件夹；新会话才会使用恢复的环境。',
   'panel.workspaceArchiveNote':
-    '正在运行的会话会导致归档失败并回滚。归档当前正在使用的工作区后，DSH 会离开该工作区；可从其他工作区（或新建工作区后）打开会话管理查看归档记录并恢复。',
-  'panel.workspaceArchiveConfirm': '归档工作区',
+    '正在运行的会话会导致归档失败并回滚。归档当前正在使用的工作区后，DSH 会离开它；从侧边栏重新打开 Session manager 即可查看重建记录并恢复。存在其他工作区的会话仍跟随本工作区环境时会被拒绝，请先用复制模式或调整归属处理。',
+  'panel.workspaceArchiveConfirm': '归档并移除工作区',
   'panel.workspaceArchiveBusy': '正在归档…',
-  'panel.workspaceArchiveDone': '工作区已归档',
+  'panel.workspaceArchiveDone': '会话已归档，工作区已移除',
   'panel.workspaceArchiveDoneLine': '「{title}」：{count} 个会话已归档',
   'panel.workspaceArchiveKept': '目录与会话日志保留在 {path}',
-  'panel.workspaceArchiveRestoreHint': '可在下方“已归档的工作区”中恢复。',
-  'panel.workspaceArchiveFailed': '归档工作区失败',
-  'panel.workspaceArchiveListTitle': '已归档的工作区',
-  'panel.workspaceArchiveListEmpty': '还没有工作区归档记录。',
+  'panel.workspaceArchiveRestoreHint': '可在下方“Session Kit 重建记录”中重建工作区。',
+  'panel.workspaceArchiveFailed': '归档会话并移除工作区失败',
+  'panel.workspaceArchiveListTitle': 'Session Kit 重建记录',
+  'panel.workspaceArchiveListEmpty': '还没有 Session Kit 重建记录。',
   'panel.workspaceArchiveListReload': '刷新',
   'panel.workspaceArchiveLoading': '正在读取归档记录…',
-  'panel.workspaceArchiveLoadFailed': '读取工作区归档失败',
-  'panel.workspaceArchiveRestore': '恢复',
-  'panel.workspaceArchiveRestoring': '正在恢复…',
-  'panel.workspaceArchiveRestoreTitle': '工作区已恢复',
-  'panel.workspaceArchiveRestoreDoneLine': '「{title}」：已恢复 {count} 个会话',
-  'panel.workspaceArchiveRestorePartial': '有 {count} 个会话未能恢复，归档记录保留，可稍后重试。',
-  'panel.workspaceArchiveRestoreFailed': '恢复工作区失败',
+  'panel.workspaceArchiveLoadFailed': '读取重建记录失败',
+  'panel.workspaceArchiveRestore': '重建工作区',
+  'panel.workspaceArchiveRestoring': '正在重建…',
+  'panel.workspaceArchiveRestoreTitle': '工作区已重建',
+  'panel.workspaceArchiveRestoreDoneLine': '「{title}」：已重建工作区并挂回 {count} 个会话',
+  'panel.workspaceArchiveRestorePartial': '有 {count} 个会话未能恢复，重建记录保留，可稍后重试。',
+  'panel.workspaceArchiveRestoreResourcePartial': '还有 {count} 个环境目录未能恢复，重建记录保留，可稍后重试。',
+  'panel.workspaceArchiveRestoreFailed': '重建工作区失败',
   'panel.workspaceArchiveSkipped': '未恢复 {id}：{message}',
-  'panel.workspaceArchiveStatusReady': '可恢复',
+  'panel.workspaceArchiveStatusReady': '可重建',
   'panel.workspaceArchiveStatusPartial': '部分恢复',
   'panel.workspaceArchiveMeta': '{count} 个会话 · {date}',
   'panel.importWorkspaceTarget': '目标工作区',
-  'panel.importWorkspaceDefault': '默认目录 / 当前工作区',
+  'panel.importWorkspaceDefault': '默认目标（第一个工作区）',
   'panel.loading': '正在加载会话列表…',
   'panel.loadFailed': '会话列表加载失败',
   'panel.retry': '重试',
@@ -137,6 +140,7 @@ const zh = {
   'panel.groupUngrouped': '未分组',
   'panel.untitledWorkspace': '未命名工作区',
   'panel.groupCount': '{count} 个会话',
+  'panel.moreFolders': '+{count} 文件夹',
   'panel.selectGroup': '选择分组 {title}',
   'panel.untitled': '未命名会话',
   'panel.running': '运行中',
@@ -198,12 +202,13 @@ const zh = {
   'panel.attachmentsHint': '导出图片与文件附件。',
   'panel.exportOptions': '导出选项',
   'panel.importOptions': '导入选项',
-  'panel.workspaceFiles': '包含工作区文件（整个工作区）',
-  'panel.workspaceFilesHint': '打包所选会话对应工作区的文件树；自动跳过敏感文件与依赖/构建目录。',
+  'panel.workspaceFiles': '包含工作区文件（仅主文件夹）',
+  'panel.workspaceFilesHint':
+    '打包所选会话跟随环境的主文件夹文件；其他文件夹不会包含，敏感文件与依赖/构建目录会自动跳过。',
   'panel.subagents': '包含子代理会话',
   'panel.subagentsHint': '一并打包所选会话的子代理日志（仅备份；导入时默认跳过）。',
-  'panel.restoreWorkspaceFiles': '恢复工作区文件到当前工作区',
-  'panel.restoreWorkspaceFilesHint': '解压到当前工作区；同名文件不覆盖，冲突会列在结果提示里。',
+  'panel.restoreWorkspaceFiles': '恢复工作区文件到目标工作区主文件夹',
+  'panel.restoreWorkspaceFilesHint': '解压到所选目标工作区的主文件夹；同名文件不覆盖，冲突会列在结果提示里。',
   'panel.skipDuplicates': '跳过本机已存在的原会话',
   'panel.skipDuplicatesHint': '按归档中的原会话 id 判断；勾选后这些会话不再导入副本，未勾选只给警告。',
   'panel.workspaceRestored': '已恢复工作区文件 {count} 个（{size}）',
@@ -235,35 +240,42 @@ const zh = {
   'panel.migrateNote': '迁移由 DSH 官方迁移链执行，不会删除旧日志。',
   'panel.migrateItem': '{title}（v{version}）',
   'panel.migrateItemPlain': '{title}（旧格式）',
-  'panel.moveToWorkspace': '迁移到工作区',
-  'panel.moveTitle': '迁移会话到工作区',
+  'panel.moveToWorkspace': '移动到工作区',
+  'panel.moveTitle': '移动或复制会话到工作区',
+  'panel.moveModeLabel': '操作方式',
+  'panel.moveModeRegroup': '调整工作区归属（保留会话 id）',
+  'panel.moveModeCopy': '复制到工作区（新 id）',
   'panel.moveBody':
     '把 {count} 个会话复制到目标工作区（生成新会话 id），读回验证后把源会话移入回收站。正在运行的会话、子代理转录和旧格式会话会被跳过。',
   'panel.moveTargetLabel': '目标工作区',
-  'panel.moveBodyRegroup': '只把 {count} 个会话的工作区归属改到目标工作区（保留原会话 id）；不复制日志、不移入回收站。',
-  'panel.moveRegroupLabel': '仅更改工作区归属（保留会话 id）',
+  'panel.moveTargetLabelRegroup': '要加入的工作区',
+  'panel.moveBodyRegroup':
+    '只把 {count} 个会话的工作区归属调整到目标工作区（保留原会话 id）；不复制日志、不移入回收站，也不改变起始目录或当前跟随的文件夹。',
   'panel.moveRegroupHint':
-    '使用 DSH 官方 detachSession/attachSession；不复制日志、不移入回收站，也不改变会话的 cwd、已记录的 environment/change 或工作目录。',
-  'panel.moveRegroupSourceSummary': '源会话 {count} 个；只调整工作区归属，源会话与日志保持原位。',
-  'panel.moveRegroupNote': '归属迁移是非原子的两步操作；失败时会尽力恢复到原工作区。',
+    '使用 DSH 官方 detachSession/attachSession：只改项目分组；保留会话 id、日志、起始目录，以及当前跟随的 environment/change。目标工作区的文件夹不会替换它们。',
+  'panel.moveCopyHint': '复制为新会话 id：在目标工作区主文件夹启动并跟随其环境；源会话移入回收站。',
+  'panel.moveRegroupSourceSummary': '源会话 {count} 个；只调整工作区归属，日志和起始目录保持原位。',
+  'panel.moveRegroupNote': '归属调整是非原子的两步写入；失败时会尽力恢复到原工作区。',
+  'panel.moveRegroupConfirmTitle': '确认调整工作区归属',
   'panel.moveRegroupConfirmBody':
-    '将把 {count} 个会话的工作区归属改到目标工作区；保留会话 id，不复制日志、不移入回收站。',
-  'panel.moveRegroupAcknowledge': '我已理解：只调整工作区归属，不复制或删除日志，也不改变工作目录。',
-  'panel.moveRegrouped': '会话 {id} 已加入目标工作区（保留 id，仅调整归属）',
+    '将把 {count} 个会话的工作区归属调整到目标工作区；保留会话 id、日志、起始目录和当前跟随的文件夹。',
+  'panel.moveRegroupAcknowledge': '我已理解：只调整工作区归属，不复制或删除日志，也不改变起始目录或当前跟随的文件夹。',
+  'panel.moveRegrouped': '会话 {id} 已调整到目标工作区（保留 id，仅调整归属）',
   'panel.moveRegroupedUnchanged': '会话 {id} 已在目标工作区',
   'panel.moveTargetPlaceholder': '选择目标工作区',
-  'panel.moveNoWorkspaces': '当前没有可选择的工作区。',
-  'panel.moveConfirm': '确认迁移',
-  'panel.moveBusy': '迁移中…',
+  'panel.moveNoWorkspaces': '当前没有可选择的工作区；归属调整需要已有工作区。',
+  'panel.moveConfirmRegroup': '确认调整归属',
+  'panel.moveConfirm': '确认复制',
+  'panel.moveBusy': '处理中…',
   'panel.moveNote':
-    '迁移不会丢失对话：新副本写入并读回验证后，源会话才移入回收站；旧 id 的链接会失效，源会话可从回收站恢复。',
-  'panel.moveDone': '已迁移 {count} 个会话',
-  'panel.movePartial': '迁移 {count} 个，跳过 {skipped} 个',
+    '复制不会丢失对话：新副本写入并读回验证后，源会话才移入回收站；旧 id 的链接会失效，源会话可从回收站恢复。',
+  'panel.moveDone': '已处理 {count} 个会话',
+  'panel.movePartial': '成功 {count} 个，跳过 {skipped} 个',
   'panel.moveSourceTrashed': '{source} → {target}（源会话已移入回收站）',
   'panel.moveSourceKept': '{source} → {target}（源会话未移入回收站，见警告）',
   'panel.moveSkipLine': '跳过 {id}：{reason}',
-  'panel.moveFailed': '迁移失败',
-  'panel.tooManyMove': '一次最多迁移 {max} 个会话',
+  'panel.moveFailed': '移动会话失败',
+  'panel.tooManyMove': '一次最多移动 {max} 个会话',
   'panel.moveReasonActive': '正在运行的会话',
   'panel.moveReasonSubagent': '子代理转录',
   'panel.moveReasonFormat': '旧格式',
@@ -272,16 +284,16 @@ const zh = {
   'panel.moveReasonVerify': '读回验证失败',
   'panel.moveReasonUnknown': '未知原因',
   'panel.moveExistingTarget': '已有工作区',
-  'panel.moveNewTarget': '新建工作区',
+  'panel.moveNewTarget': '新建工作区（仅复制）',
   'panel.moveNewPathLabel': '新工作区绝对路径',
   'panel.moveNewPathPlaceholder': '/绝对路径/到/工作区',
   'panel.moveNewTitleLabel': '新工作区标题（可选）',
   'panel.moveNewTitlePlaceholder': '可选标题',
-  'panel.moveNewWorkspaceHint': '路径必须已存在、是目录，且尚未注册为工作区。',
+  'panel.moveNewWorkspaceHint': '路径必须已存在、是目录，且不是任何工作区的主目录。新建工作区只适用于复制模式。',
   'panel.moveTargetSummary': '目标：{target}',
-  'panel.moveSourceSummary': '源会话 {count} 个；迁移完成后源会话移入回收站，旧 id 链接失效。',
+  'panel.moveSourceSummary': '源会话 {count} 个；复制完成后源会话移入回收站，旧 id 链接失效。',
   'panel.moveTargetInvalid': '请选择已有工作区，或填写有效的绝对路径。',
-  'panel.moveConfirmTitle': '确认迁移会话',
+  'panel.moveConfirmTitle': '确认复制会话',
   'panel.moveConfirmBody':
     '将把 {count} 个会话复制到目标工作区并生成新 id，然后把源会话移入 session-kit-trash；旧 id 链接会失效。',
   'panel.moveAcknowledge': '我已理解：会生成新 id，源会话移入回收站，旧 id 链接失效。',
@@ -419,7 +431,7 @@ const zh = {
   'panel.shareHint': '粘贴 chat.deepseek.com 公开分享链接或分享 id，导入为新的 DSH 会话。',
   'panel.sharePlaceholder': 'https://chat.deepseek.com/share/<id> 或分享 id',
   'panel.shareWorkspace': '导入到工作区',
-  'panel.shareWorkspaceDefault': '默认目录 / 当前工作区',
+  'panel.shareWorkspaceDefault': '默认目标（第一个工作区）',
   'panel.shareTitleLabel': '标题（可选）',
   'panel.shareImport': '导入分享',
   'panel.shareImporting': '正在导入分享…',
@@ -459,7 +471,8 @@ const en = {
   'panel.exportCardHint': 'Package the selected sessions; compact is smaller, full keeps the complete history.',
   'panel.importCardHint': 'Import an archive, or create a new session from a public DeepSeek share link.',
   'panel.workspaceBackupSection': 'Workspace backup',
-  'panel.workspaceBackupHint': 'Package all sessions and the whole workspace tree of one workspace into a ZIP.',
+  'panel.workspaceBackupHint':
+    'Package one workspace’s sessions and main folder into a ZIP; other environment folders are not included.',
   'panel.workspaceBackupSelect': 'Workspace',
   'panel.workspaceBackupPlaceholder': 'Choose a workspace to back up',
   'panel.workspaceBackupButton': 'Back up workspace',
@@ -469,48 +482,51 @@ const en = {
   'panel.workspaceBackupNoTarget': 'Choose a workspace to back up.',
   'panel.workspaceBackupSaved': 'Downloaded: {filename}',
   'panel.workspaceBackupNote':
-    'Includes the workspace main sessions and the whole tree; sensitive files and dependency or build directories are skipped.',
+    'Sessions use the full log (no subagent transcripts; attachments follow the Include attachments option above). Only the main folder is included: extra environment folders, sensitive files and dependency/build directories are not included.',
   'panel.workspaceBackupSelectAll': 'Select all workspaces',
   'panel.workspaceBackupSelected': '{count} workspace(s) selected',
   'panel.workspaceBackupPartial': 'Exported {done} workspace(s), {failed} failed',
   'panel.workspaceBackupFailedLine': '{workspace}: {message}',
   'panel.workspaceArchiveSection': 'Workspace archive',
   'panel.workspaceArchiveHint':
-    'Separate from the session archive in the middle: this workspace-level action archives every session and removes the workspace registration, while the directory, logs and files stay in place for a later restore.',
+    'DSH 0.4 has no workspace archive. This archives all sessions, writes a Session Kit reconstruction record, then removes the workspace and its environment record. Directories, logs and files stay. Restore creates a new environment id: existing sessions keep the old environment and do not gain restored extra folders; only new sessions use the restored environment.',
   'panel.workspaceArchiveSelect': 'Workspace',
-  'panel.workspaceArchiveButton': 'Archive whole workspace',
+  'panel.workspaceArchivePlaceholder': 'Choose a workspace to archive and remove…',
+  'panel.workspaceArchiveButton': 'Archive sessions & remove workspace…',
   'panel.workspaceArchiveNoTarget': 'No workspace can be archived.',
   'panel.workspaceArchiveActive':
-    '{count} session(s) in this workspace are still running; stop them before archiving the workspace.',
-  'panel.workspaceArchiveTitle': 'Archive whole workspace',
+    '{count} session(s) in this workspace are still running; stop them before archiving sessions and removing the workspace.',
+  'panel.workspaceArchiveTitle': 'Archive sessions & remove workspace',
   'panel.workspaceArchiveBody':
-    'Archive the {count} session(s) under “{title}” and remove the workspace registration. The directory, session logs and workspace files are kept, and the workspace can be restored later.',
+    'Archive the {count} session(s) under “{title}”, remove the workspace registration and its environment record, and write a Session Kit reconstruction record. Directories, session logs and workspace files are kept. Restore creates a new environment id: existing sessions keep the old environment and do not gain restored extra folders; only new sessions use the restored environment.',
   'panel.workspaceArchiveNote':
-    'An active session aborts the archive and rolls it back. Archiving the workspace you are currently using makes DSH leave it; open Session management from another workspace (or after creating one) to see the record and restore it.',
-  'panel.workspaceArchiveConfirm': 'Archive workspace',
+    'An active session aborts the archive and rolls it back. Archiving the workspace DSH currently uses makes DSH leave it; reopen Session manager from the sidebar to see the reconstruction record and restore. If sessions in another workspace still follow this workspace’s environment, the archive is refused; move them back or use copy mode first.',
+  'panel.workspaceArchiveConfirm': 'Archive & remove workspace',
   'panel.workspaceArchiveBusy': 'Archiving…',
-  'panel.workspaceArchiveDone': 'Workspace archived',
+  'panel.workspaceArchiveDone': 'Sessions archived, workspace removed',
   'panel.workspaceArchiveDoneLine': '“{title}”: {count} session(s) archived',
   'panel.workspaceArchiveKept': 'Directory and session logs kept at {path}',
-  'panel.workspaceArchiveRestoreHint': 'Restore it from “Archived workspaces” below.',
-  'panel.workspaceArchiveFailed': 'Workspace archive failed',
-  'panel.workspaceArchiveListTitle': 'Archived workspaces',
-  'panel.workspaceArchiveListEmpty': 'No workspace archive records yet.',
+  'panel.workspaceArchiveRestoreHint': 'Reconstruct it from “Session Kit reconstruction records” below.',
+  'panel.workspaceArchiveFailed': 'Archiving sessions and removing workspace failed',
+  'panel.workspaceArchiveListTitle': 'Session Kit reconstruction records',
+  'panel.workspaceArchiveListEmpty': 'No Session Kit reconstruction records yet.',
   'panel.workspaceArchiveListReload': 'Refresh',
   'panel.workspaceArchiveLoading': 'Reading archive records…',
-  'panel.workspaceArchiveLoadFailed': 'Reading workspace archives failed',
-  'panel.workspaceArchiveRestore': 'Restore',
-  'panel.workspaceArchiveRestoring': 'Restoring…',
-  'panel.workspaceArchiveRestoreTitle': 'Workspace restored',
-  'panel.workspaceArchiveRestoreDoneLine': '“{title}”: {count} session(s) restored',
+  'panel.workspaceArchiveLoadFailed': 'Reading reconstruction records failed',
+  'panel.workspaceArchiveRestore': 'Reconstruct workspace',
+  'panel.workspaceArchiveRestoring': 'Reconstructing…',
+  'panel.workspaceArchiveRestoreTitle': 'Workspace reconstructed',
+  'panel.workspaceArchiveRestoreDoneLine': '“{title}”: workspace reconstructed and {count} session(s) reattached',
   'panel.workspaceArchiveRestorePartial': '{count} session(s) could not be restored; the record is kept for a retry.',
-  'panel.workspaceArchiveRestoreFailed': 'Workspace restore failed',
+  'panel.workspaceArchiveRestoreResourcePartial':
+    '{count} environment folder(s) could not be restored; the record is kept for a retry.',
+  'panel.workspaceArchiveRestoreFailed': 'Workspace reconstruction failed',
   'panel.workspaceArchiveSkipped': 'Not restored {id}: {message}',
-  'panel.workspaceArchiveStatusReady': 'Ready',
+  'panel.workspaceArchiveStatusReady': 'Reconstructable',
   'panel.workspaceArchiveStatusPartial': 'Partial',
   'panel.workspaceArchiveMeta': '{count} session(s) · {date}',
   'panel.importWorkspaceTarget': 'Target workspace',
-  'panel.importWorkspaceDefault': 'Default directory / current workspace',
+  'panel.importWorkspaceDefault': 'Default target (first workspace)',
   'panel.loading': 'Loading sessions…',
   'panel.loadFailed': 'Could not load sessions',
   'panel.retry': 'Retry',
@@ -530,6 +546,7 @@ const en = {
   'panel.groupUngrouped': 'Ungrouped',
   'panel.untitledWorkspace': 'Untitled workspace',
   'panel.groupCount': '{count} sessions',
+  'panel.moreFolders': '+{count} folders',
   'panel.selectGroup': 'Select group {title}',
   'panel.untitled': 'Untitled session',
   'panel.running': 'Running',
@@ -594,17 +611,17 @@ const en = {
   'panel.attachmentsHint': 'Pack referenced images and files.',
   'panel.exportOptions': 'Export options',
   'panel.importOptions': 'Import options',
-  'panel.workspaceFiles': 'Include workspace files (whole workspace)',
+  'panel.workspaceFiles': 'Include workspace files (main folder only)',
   'panel.workspaceFilesHint':
-    "Pack the file tree of the selected sessions' workspaces; sensitive files and dependency/build directories are skipped.",
+    "Pack the main folder of each selected session's followed environment; extra folders are not included, and sensitive files and dependency/build directories are skipped.",
   'panel.subagents': 'Include subagent sessions',
   'panel.subagentsHint': 'Pack subagent logs of the selected sessions (backup only; import skips them).',
-  'panel.restoreWorkspaceFiles': 'Restore workspace files into the current workspace',
+  'panel.restoreWorkspaceFiles': 'Restore workspace files into the target workspace main folder',
   'panel.skipDuplicates': 'Skip sessions that already exist locally',
   'panel.skipDuplicatesHint':
     'Compares against the source session id in the archive; when unchecked, duplicates are only reported as warnings.',
   'panel.restoreWorkspaceFilesHint':
-    'Extract into the current workspace; existing files are never overwritten and conflicts are listed.',
+    'Extract into the selected target workspace main folder; existing files are never overwritten and conflicts are listed.',
   'panel.workspaceRestored': 'Restored {count} workspace files ({size})',
   'panel.workspaceSkipped': 'Skipped {count} workspace files',
   'panel.workspaceSkipLine': 'Skipped {path}: {reason}',
@@ -635,36 +652,43 @@ const en = {
   'panel.migrateItem': '{title} (v{version})',
   'panel.migrateItemPlain': '{title} (legacy format)',
   'panel.moveToWorkspace': 'Move to workspace',
-  'panel.moveTitle': 'Move sessions to a workspace',
+  'panel.moveTitle': 'Move or copy sessions to a workspace',
+  'panel.moveModeLabel': 'Action',
+  'panel.moveModeRegroup': 'Adjust workspace membership (keep session id)',
+  'panel.moveModeCopy': 'Copy to workspace (new id)',
   'panel.moveBody':
-    'Copy {count} session(s) into the target workspace under new ids, verify each copy, then move the sources to the trash. Live sessions, subagent transcripts and older-format logs are skipped.',
+    'Copy {count} session(s) into the target workspace under new ids, verify each copy, then move the sources to the trash. Running sessions, subagent transcripts and older-format logs are skipped.',
   'panel.moveTargetLabel': 'Destination workspace',
+  'panel.moveTargetLabelRegroup': 'Workspace to join',
   'panel.moveBodyRegroup':
-    'Change the workspace membership of {count} session(s) (keep the original ids); no log copy and no trash move.',
-  'panel.moveRegroupLabel': 'Change workspace membership only (keep session id)',
+    'Change the workspace membership of {count} session(s) (keep the original ids); no log copy, no trash move, and the start folder or followed folders stay unchanged.',
   'panel.moveRegroupHint':
-    'Uses the official DSH detachSession/attachSession; it does not copy/trash logs and does not change the session cwd, recorded environment/change, or working directory.',
+    'Uses the official DSH detachSession/attachSession: only grouping changes; the session id, log, start folder and recorded environment/change stay. The target workspace folders do not replace them.',
+  'panel.moveCopyHint':
+    'Creates new session ids that start in the target workspace main folder and follow its environment; the source sessions go to Trash.',
   'panel.moveRegroupSourceSummary': '{count} source session(s); only workspace membership changes, logs stay in place.',
   'panel.moveRegroupNote':
-    'Membership move is a non-atomic two-write operation; the plugin tries to restore the source membership on failure.',
+    'Membership change is a non-atomic two-write operation; the plugin tries to restore the source membership on failure.',
+  'panel.moveRegroupConfirmTitle': 'Confirm membership change',
   'panel.moveRegroupConfirmBody':
-    'Change {count} session(s) to the target workspace; session ids are kept, no logs are copied or moved to trash.',
+    'Change {count} session(s) to the target workspace; keep session ids, logs, start folder and followed folders.',
   'panel.moveRegroupAcknowledge':
-    'I understand: only workspace membership changes; no log is copied/deleted and the working directory stays unchanged.',
-  'panel.moveRegrouped': 'Session {id} joined the target workspace (id kept; membership only)',
+    'I understand: only workspace membership changes; no log is copied/deleted and the start or followed folders stay unchanged.',
+  'panel.moveRegrouped': 'Session {id} moved to the target workspace (id kept; membership only)',
   'panel.moveRegroupedUnchanged': 'Session {id} is already in the target workspace',
   'panel.moveTargetPlaceholder': 'Choose a destination workspace',
-  'panel.moveNoWorkspaces': 'No workspaces are available.',
-  'panel.moveConfirm': 'Move',
-  'panel.moveBusy': 'Moving…',
+  'panel.moveNoWorkspaces': 'No existing workspace is available; membership changes require an existing workspace.',
+  'panel.moveConfirmRegroup': 'Change membership',
+  'panel.moveConfirm': 'Copy sessions',
+  'panel.moveBusy': 'Working…',
   'panel.moveNote':
-    'A move keeps the conversation: the source is trashed only after the new copy reads back, old-id links stop working, and the source can be restored from the trash.',
-  'panel.moveDone': 'Moved {count} session(s)',
-  'panel.movePartial': 'Moved {count}, skipped {skipped}',
+    'A copy keeps the conversation: the source is trashed only after the new copy reads back, old-id links stop working, and the source can be restored from the trash.',
+  'panel.moveDone': 'Processed {count} session(s)',
+  'panel.movePartial': 'Done {count}, skipped {skipped}',
   'panel.moveSourceTrashed': '{source} → {target} (source moved to trash)',
   'panel.moveSourceKept': '{source} → {target} (source kept in place; see warnings)',
   'panel.moveSkipLine': 'Skipped {id}: {reason}',
-  'panel.moveFailed': 'Move failed',
+  'panel.moveFailed': 'Moving sessions failed',
   'panel.tooManyMove': 'At most {max} sessions can be moved at once',
   'panel.moveReasonActive': 'running session',
   'panel.moveReasonSubagent': 'subagent transcript',
@@ -674,17 +698,18 @@ const en = {
   'panel.moveReasonVerify': 'read-back verification failed',
   'panel.moveReasonUnknown': 'unknown reason',
   'panel.moveExistingTarget': 'Existing workspace',
-  'panel.moveNewTarget': 'New workspace',
+  'panel.moveNewTarget': 'New workspace (copy only)',
   'panel.moveNewPathLabel': 'New workspace absolute path',
   'panel.moveNewPathPlaceholder': '/absolute/path/to/workspace',
   'panel.moveNewTitleLabel': 'New workspace title (optional)',
   'panel.moveNewTitlePlaceholder': 'Optional title',
-  'panel.moveNewWorkspaceHint': 'The path must already exist, be a directory, and not already be a workspace.',
+  'panel.moveNewWorkspaceHint':
+    'The path must already exist, be a directory, and not be the main folder of any workspace. A new workspace is only available in copy mode.',
   'panel.moveTargetSummary': 'Target: {target}',
   'panel.moveSourceSummary':
-    '{count} source session(s); after the move the sources go to the trash and old-id links stop working.',
+    '{count} source session(s); after the copy the sources go to the trash and old-id links stop working.',
   'panel.moveTargetInvalid': 'Choose an existing workspace or enter a valid absolute path.',
-  'panel.moveConfirmTitle': 'Confirm moving sessions',
+  'panel.moveConfirmTitle': 'Confirm copying sessions',
   'panel.moveConfirmBody':
     'Copy {count} session(s) into the target workspace under new ids, then move the sources to session-kit-trash; old-id links stop working.',
   'panel.moveAcknowledge':
@@ -833,7 +858,7 @@ const en = {
   'panel.shareHint': 'Paste a public chat.deepseek.com share link or share id to import it as a new DSH session.',
   'panel.sharePlaceholder': 'https://chat.deepseek.com/share/<id> or a share id',
   'panel.shareWorkspace': 'Import into workspace',
-  'panel.shareWorkspaceDefault': 'Default directory / current workspace',
+  'panel.shareWorkspaceDefault': 'Default target (first workspace)',
   'panel.shareTitleLabel': 'Title (optional)',
   'panel.shareImport': 'Import share',
   'panel.shareImporting': 'Importing share…',
@@ -986,14 +1011,42 @@ function pickNumber(value) {
 /** Normalize one workspace row from `GET /session-kit/list`. */
 function normalizeWorkspace(raw) {
   const record = raw !== null && typeof raw === 'object' ? raw : {}
+  const workspaceId = pickString(record.workspaceId ?? record.id)
+  const title = pickString(record.title ?? record.name)
+  const path = pickString(record.path)
+  const directories = Array.isArray(record.directories)
+    ? [...new Set(record.directories.filter((dir) => typeof dir === 'string' && dir !== ''))]
+    : []
+  const folders = directories.length > 0 ? directories : path === '' ? [] : [path]
   return {
-    workspaceId: pickString(record.workspaceId ?? record.id),
-    title: pickString(record.title ?? record.name),
-    path: pickString(record.path),
+    workspaceId,
+    title,
+    path,
+    defaultEnvironmentId: pickString(record.defaultEnvironmentId),
+    folders,
     sessionIds: Array.isArray(record.sessionIds)
       ? record.sessionIds.filter((id) => typeof id === 'string' && id !== '')
       : [],
   }
+}
+
+/** Short stable workspace id used only when a human-readable label is ambiguous. */
+function shortWorkspaceId(workspaceId) {
+  return String(workspaceId).slice(0, 8)
+}
+
+/** Human label for one workspace choice; append folder count and short id when needed. */
+function workspaceChoiceLabel(workspace, allWorkspaces = []) {
+  const title =
+    workspace.title !== '' ? workspace.title : workspace.path !== '' ? workspace.path : String(workspace.workspaceId)
+  const base = workspace.title !== '' && workspace.path !== '' ? `${title} — ${workspace.path}` : title
+  const folderCount = Array.isArray(workspace.folders) ? workspace.folders.length : 0
+  const withFolders = folderCount > 1 ? `${base} (+${folderCount - 1})` : base
+  const ambiguous = allWorkspaces.some(
+    (other) =>
+      other.workspaceId !== workspace.workspaceId && other.title === workspace.title && other.path === workspace.path,
+  )
+  return ambiguous ? `${withFolders} · ${shortWorkspaceId(workspace.workspaceId)}` : withFolders
 }
 
 /** Normalize one session row from `GET /session-kit/list`. */
@@ -1312,6 +1365,7 @@ function buildGroups(catalog, query, statusFilter, tr, sortBy = 'recent', conten
             ? workspace.path
             : tr('panel.untitledWorkspace'),
       path: workspace.path,
+      folders: Array.isArray(workspace.folders) ? workspace.folders : workspace.path === '' ? [] : [workspace.path],
       sessions: [],
     }
     byKey.set(key, group)
@@ -1333,6 +1387,7 @@ function buildGroups(catalog, query, statusFilter, tr, sortBy = 'recent', conten
                 ? session.workspaceId
                 : tr('panel.groupUngrouped'),
           path: '',
+          folders: [],
           sessions: [],
         }
         byKey.set(fallbackKey, group)
@@ -1340,7 +1395,8 @@ function buildGroups(catalog, query, statusFilter, tr, sortBy = 'recent', conten
       }
     }
     if (!matchesStatus(session, statusFilter)) continue
-    if (!matchesQuery(session, needle) && !contentMatches.has(session.id)) continue
+    const workspaceMatches = [group.title, group.path, ...group.folders].join('\n').toLowerCase().includes(needle)
+    if (!matchesQuery(session, needle) && !workspaceMatches && !contentMatches.has(session.id)) continue
     group.sessions.push(session)
   }
   return groups
@@ -1671,7 +1727,8 @@ function SessionKitPanel(props) {
   const [moveNewPath, setMoveNewPath] = React.useState('')
   const [moveNewTitle, setMoveNewTitle] = React.useState('')
   const [moveUnderstood, setMoveUnderstood] = React.useState(false)
-  const [moveRegroup, setMoveRegroup] = React.useState(false)
+  const [moveMode, setMoveMode] = React.useState('regroup')
+  const moveRegroup = moveMode === 'regroup'
   const [compressRequest, setCompressRequest] = React.useState(null)
   const [compressMode, setCompressMode] = React.useState('compressed')
   const [compressUnderstood, setCompressUnderstood] = React.useState(false)
@@ -1790,6 +1847,7 @@ function SessionKitPanel(props) {
       title: workspace.title !== '' ? workspace.title : workspace.path,
       sessionCount: workspace.sessionIds.length,
       path: workspace.path,
+      folders: Array.isArray(workspace.folders) && workspace.folders.length > 0 ? workspace.folders : [workspace.path],
     })
   }
 
@@ -1843,11 +1901,20 @@ function SessionKitPanel(props) {
         const title = result.workspace.title !== '' ? result.workspace.title : result.workspace.path
         const lines = [tr('panel.workspaceArchiveRestoreDoneLine', { title, count: result.restored.length })]
         if (!result.completed) {
-          lines.push(
-            tr('panel.workspaceArchiveRestorePartial', {
-              count: result.pendingSessionIds.length,
-            }),
-          )
+          if (result.pendingSessionIds.length > 0) {
+            lines.push(
+              tr('panel.workspaceArchiveRestorePartial', {
+                count: result.pendingSessionIds.length,
+              }),
+            )
+          }
+          if (Array.isArray(result.pendingResourcePaths) && result.pendingResourcePaths.length > 0) {
+            lines.push(
+              tr('panel.workspaceArchiveRestoreResourcePartial', {
+                count: result.pendingResourcePaths.length,
+              }),
+            )
+          }
         }
         for (const skipped of result.skipped) {
           lines.push(
@@ -2199,7 +2266,7 @@ function SessionKitPanel(props) {
         const workspace = catalog.workspaces.find((entry) => entry.workspaceId === workspaceId)
         const label = workspace !== undefined && workspace.title !== '' ? workspace.title : workspaceId
         try {
-          const result = await props.exportWorkspace({ workspaceId, mode, includeAttachments })
+          const result = await props.exportWorkspace({ workspaceId, mode: 'full', includeAttachments })
           downloadBlob(result.blob, result.filename)
           saved.push({ label, filename: result.filename, warnings: result.warnings })
         } catch (error) {
@@ -2879,12 +2946,17 @@ function SessionKitPanel(props) {
       const session = byId.get(id)
       return session !== undefined && session.title !== '' ? session.title : id
     })
-    setMoveTargetKind(moveWorkspaces.length > 0 ? 'existing' : 'new')
-    setMoveTarget(moveWorkspaces.length > 0 ? moveWorkspaces[0].workspaceId : '')
+    const sessionWorkspaceIds = new Set(
+      sessionIds.map((id) => byId.get(id)?.workspaceId).filter((id) => typeof id === 'string' && id !== ''),
+    )
+    const preferredMoveWorkspace =
+      moveWorkspaces.find((workspace) => !sessionWorkspaceIds.has(workspace.workspaceId)) ?? moveWorkspaces[0]
+    setMoveTargetKind(preferredMoveWorkspace === undefined ? 'new' : 'existing')
+    setMoveTarget(preferredMoveWorkspace?.workspaceId ?? '')
     setMoveNewPath('')
     setMoveNewTitle('')
     setMoveUnderstood(false)
-    setMoveRegroup(false)
+    setMoveMode(moveWorkspaces.length > 0 ? 'regroup' : 'copy')
     setMoveRequest({ stage: 'configure', sessionIds: [...sessionIds], items })
   }
 
@@ -3138,6 +3210,17 @@ function SessionKitPanel(props) {
           }),
           h('span', { className: styles.groupTitle }, group.title),
           group.path === '' ? null : h('span', { className: styles.groupPath, title: group.path }, group.path),
+          group.folders.length > 1
+            ? h(
+                'span',
+                {
+                  className: styles.groupCount,
+                  title: group.folders.join('\n'),
+                  'aria-label': tr('panel.moreFolders', { count: group.folders.length - 1 }),
+                },
+                tr('panel.moreFolders', { count: group.folders.length - 1 }),
+              )
+            : null,
           h('span', { className: styles.groupCount }, tr('panel.groupCount', { count: group.sessions.length })),
         ),
         group.shown.map((session) => {
@@ -3333,7 +3416,7 @@ function SessionKitPanel(props) {
       h(
         'option',
         { key: workspace.workspaceId, value: workspace.workspaceId },
-        workspace.title !== '' ? `${workspace.title} — ${workspace.path}` : workspace.path,
+        workspaceChoiceLabel(workspace, catalog.workspaces),
       ),
     )
 
@@ -3776,7 +3859,13 @@ function SessionKitPanel(props) {
                   busy !== '',
                   (event) => toggleBackupWorkspace(workspace.workspaceId, event.target.checked),
                   workspace.title !== '' ? workspace.title : workspace.workspaceId,
-                  [workspace.path, tr('panel.groupCount', { count: workspace.sessionIds.length })]
+                  [
+                    workspace.path,
+                    workspace.folders.length > 1
+                      ? tr('panel.moreFolders', { count: workspace.folders.length - 1 })
+                      : '',
+                    tr('panel.groupCount', { count: workspace.sessionIds.length }),
+                  ]
                     .filter((part) => part !== '')
                     .join(' · '),
                 ),
@@ -3809,7 +3898,7 @@ function SessionKitPanel(props) {
     workspaceArchiveTarget !== '' &&
     archiveTargets.some((workspace) => workspace.workspaceId === workspaceArchiveTarget)
       ? workspaceArchiveTarget
-      : (archiveTargets[0]?.workspaceId ?? '')
+      : ''
   const archiveBusy = workspaceArchiveBusy !== ''
   const archiveTargetWorkspace = archiveTargets.find((workspace) => workspace.workspaceId === selectedArchiveTarget)
   const archiveTargetRunning =
@@ -3848,15 +3937,12 @@ function SessionKitPanel(props) {
               disabled: archiveBusy,
               onChange: (event) => setWorkspaceArchiveTarget(event.target.value),
             },
+            h('option', { value: '' }, tr('panel.workspaceArchivePlaceholder')),
             ...archiveTargets.map((workspace) =>
               h(
                 'option',
                 { key: workspace.workspaceId, value: workspace.workspaceId },
-                workspace.title !== ''
-                  ? `${workspace.title} — ${workspace.path}`
-                  : workspace.path !== ''
-                    ? workspace.path
-                    : workspace.workspaceId,
+                workspaceChoiceLabel(workspace, catalog.workspaces),
               ),
             ),
           ),
@@ -3930,7 +4016,13 @@ function SessionKitPanel(props) {
                       ),
                     ),
                   ),
-                  h('div', { className: styles.archiveMeta }, archive.workspace.path),
+                  h(
+                    'div',
+                    { className: styles.archiveMeta },
+                    archive.workspace.folders.length > 1
+                      ? `${archive.workspace.path} · ${tr('panel.moreFolders', { count: archive.workspace.folders.length - 1 })}`
+                      : archive.workspace.path,
+                  ),
                   h(
                     'div',
                     { className: styles.archiveMeta },
@@ -3943,9 +4035,18 @@ function SessionKitPanel(props) {
                     ? h(
                         'div',
                         { className: styles.archiveMeta },
-                        tr('panel.workspaceArchiveRestorePartial', {
-                          count: archive.pendingSessionIds.length,
-                        }),
+                        [
+                          archive.pendingSessionIds.length > 0
+                            ? tr('panel.workspaceArchiveRestorePartial', { count: archive.pendingSessionIds.length })
+                            : '',
+                          archive.pendingResourcePaths.length > 0
+                            ? tr('panel.workspaceArchiveRestoreResourcePartial', {
+                                count: archive.pendingResourcePaths.length,
+                              })
+                            : '',
+                        ]
+                          .filter((part) => part !== '')
+                          .join(' · '),
                       )
                     : null,
                   h(
@@ -4607,18 +4708,156 @@ function SessionKitPanel(props) {
 
   const moveWorkspaceRecord = catalog.workspaces.find((workspace) => workspace.workspaceId === moveTarget)
   const movePathValid = isAbsolutePath(moveNewPath.trim())
-  const moveTargetValid = moveTargetKind === 'new' ? movePathValid : moveTarget !== ''
+  const firstMoveWorkspaceId = catalog.workspaces.find((workspace) => workspace.workspaceId !== '')?.workspaceId ?? ''
+  const moveTargetKindEffective = moveRegroup ? 'existing' : moveTargetKind
+  const moveTargetValid = moveTargetKindEffective === 'new' ? movePathValid : moveTarget !== ''
   const moveTargetLabel =
-    moveTargetKind === 'new'
+    moveTargetKindEffective === 'new'
       ? moveNewPath.trim() !== ''
         ? moveNewPath.trim() + (moveNewTitle.trim() !== '' ? ' — ' + moveNewTitle.trim() : '')
         : tr('panel.moveNewPathLabel')
       : moveWorkspaceRecord !== undefined
-        ? moveWorkspaceRecord.title !== ''
-          ? moveWorkspaceRecord.title + ' — ' + moveWorkspaceRecord.path
-          : moveWorkspaceRecord.path
+        ? workspaceChoiceLabel(moveWorkspaceRecord, catalog.workspaces)
         : tr('panel.moveTargetPlaceholder')
   const compressModeText = compressMode === 'compact' ? tr('panel.modeCompact') : tr('panel.modeCompressed')
+
+  const moveModeCard = (value, titleKey) =>
+    h(
+      'label',
+      {
+        className: moveMode === value ? styles.modeCard + ' ' + styles.modeCardActive : styles.modeCard,
+      },
+      h('input', {
+        type: 'radio',
+        name: 'session-kit-move-mode',
+        value,
+        checked: moveMode === value,
+        disabled: busy !== '' || (value === 'regroup' && firstMoveWorkspaceId === ''),
+        onChange: () => {
+          setMoveMode(value)
+          setMoveUnderstood(false)
+          if (value === 'regroup') {
+            setMoveTargetKind('existing')
+            if (moveTarget === '' && firstMoveWorkspaceId !== '') setMoveTarget(firstMoveWorkspaceId)
+          }
+        },
+      }),
+      h('span', { className: styles.modeCardText }, h('span', { className: styles.modeCardTitle }, tr(titleKey))),
+    )
+
+  const moveTargetSelect = h(
+    'div',
+    { className: styles.fieldColumn },
+    h(
+      'label',
+      { className: styles.fieldLabel, htmlFor: 'session-kit-move-target' },
+      tr(moveRegroup ? 'panel.moveTargetLabelRegroup' : 'panel.moveTargetLabel'),
+    ),
+    h(
+      'select',
+      {
+        id: 'session-kit-move-target',
+        className: styles.select,
+        value: moveTarget,
+        disabled: busy !== '',
+        onChange: (event) => {
+          setMoveTarget(event.target.value)
+          setMoveUnderstood(false)
+        },
+      },
+      h('option', { value: '' }, tr('panel.moveTargetPlaceholder')),
+      ...workspaceOptions,
+    ),
+  )
+
+  const moveTargetChooser =
+    moveTargetKind === 'existing'
+      ? moveTargetSelect
+      : h(
+          'div',
+          { className: styles.fieldColumn },
+          h(
+            'label',
+            { className: styles.fieldLabel, htmlFor: 'session-kit-move-new-path' },
+            tr('panel.moveNewPathLabel'),
+          ),
+          h('input', {
+            id: 'session-kit-move-new-path',
+            type: 'text',
+            className: styles.search,
+            value: moveNewPath,
+            placeholder: tr('panel.moveNewPathPlaceholder'),
+            disabled: busy !== '',
+            onChange: (event) => setMoveNewPath(event.target.value),
+          }),
+          h(
+            'label',
+            { className: styles.fieldLabel, htmlFor: 'session-kit-move-new-title' },
+            tr('panel.moveNewTitleLabel'),
+          ),
+          h('input', {
+            id: 'session-kit-move-new-title',
+            type: 'text',
+            className: styles.search,
+            value: moveNewTitle,
+            placeholder: tr('panel.moveNewTitlePlaceholder'),
+            disabled: busy !== '',
+            onChange: (event) => setMoveNewTitle(event.target.value),
+          }),
+          h('p', { className: styles.modeHint }, tr('panel.moveNewWorkspaceHint')),
+          moveNewPath.trim() !== '' && !movePathValid
+            ? h('p', { className: styles.fieldError }, tr('panel.moveTargetInvalid'))
+            : null,
+        )
+
+  const moveTargetKindChooser = h(
+    'div',
+    { className: styles.modeGrid, role: 'radiogroup', 'aria-label': tr('panel.moveTargetLabel') },
+    h(
+      'label',
+      {
+        className: moveTargetKind === 'existing' ? styles.modeCard + ' ' + styles.modeCardActive : styles.modeCard,
+      },
+      h('input', {
+        type: 'radio',
+        name: 'session-kit-move-kind',
+        value: 'existing',
+        checked: moveTargetKind === 'existing',
+        disabled: busy !== '' || firstMoveWorkspaceId === '',
+        onChange: () => {
+          setMoveTargetKind('existing')
+          setMoveUnderstood(false)
+        },
+      }),
+      h(
+        'span',
+        { className: styles.modeCardText },
+        h('span', { className: styles.modeCardTitle }, tr('panel.moveExistingTarget')),
+      ),
+    ),
+    h(
+      'label',
+      {
+        className: moveTargetKind === 'new' ? styles.modeCard + ' ' + styles.modeCardActive : styles.modeCard,
+      },
+      h('input', {
+        type: 'radio',
+        name: 'session-kit-move-kind',
+        value: 'new',
+        checked: moveTargetKind === 'new',
+        disabled: busy !== '',
+        onChange: () => {
+          setMoveTargetKind('new')
+          setMoveUnderstood(false)
+        },
+      }),
+      h(
+        'span',
+        { className: styles.modeCardText },
+        h('span', { className: styles.modeCardTitle }, tr('panel.moveNewTarget')),
+      ),
+    ),
+  )
 
   const moveDialog =
     moveRequest === null
@@ -4636,122 +4875,15 @@ function SessionKitPanel(props) {
               { className: styles.fieldColumn },
               h(
                 'div',
-                { className: styles.modeGrid, role: 'radiogroup', 'aria-label': tr('panel.moveTargetLabel') },
-                h(
-                  'label',
-                  {
-                    className:
-                      moveTargetKind === 'existing' ? styles.modeCard + ' ' + styles.modeCardActive : styles.modeCard,
-                  },
-                  h('input', {
-                    type: 'radio',
-                    name: 'session-kit-move-kind',
-                    value: 'existing',
-                    checked: moveTargetKind === 'existing',
-                    disabled: busy !== '',
-                    onChange: () => setMoveTargetKind('existing'),
-                  }),
-                  h(
-                    'span',
-                    { className: styles.modeCardText },
-                    h('span', { className: styles.modeCardTitle }, tr('panel.moveExistingTarget')),
-                  ),
-                ),
-                h(
-                  'label',
-                  {
-                    className:
-                      moveTargetKind === 'new' ? styles.modeCard + ' ' + styles.modeCardActive : styles.modeCard,
-                  },
-                  h('input', {
-                    type: 'radio',
-                    name: 'session-kit-move-kind',
-                    value: 'new',
-                    checked: moveTargetKind === 'new',
-                    disabled: busy !== '',
-                    onChange: () => setMoveTargetKind('new'),
-                  }),
-                  h(
-                    'span',
-                    { className: styles.modeCardText },
-                    h('span', { className: styles.modeCardTitle }, tr('panel.moveNewTarget')),
-                  ),
-                ),
+                { className: styles.modeGrid, role: 'radiogroup', 'aria-label': tr('panel.moveModeLabel') },
+                moveModeCard('regroup', 'panel.moveModeRegroup'),
+                moveModeCard('copy', 'panel.moveModeCopy'),
               ),
-              moveTargetKind === 'existing'
-                ? h(
-                    'div',
-                    { className: styles.fieldColumn },
-                    h(
-                      'label',
-                      { className: styles.fieldLabel, htmlFor: 'session-kit-move-target' },
-                      tr('panel.moveTargetLabel'),
-                    ),
-                    h(
-                      'select',
-                      {
-                        id: 'session-kit-move-target',
-                        className: styles.select,
-                        value: moveTarget,
-                        disabled: busy !== '',
-                        onChange: (event) => setMoveTarget(event.target.value),
-                      },
-                      h('option', { value: '' }, tr('panel.moveTargetPlaceholder')),
-                      ...workspaceOptions,
-                    ),
-                  )
-                : h(
-                    'div',
-                    { className: styles.fieldColumn },
-                    h(
-                      'label',
-                      { className: styles.fieldLabel, htmlFor: 'session-kit-move-new-path' },
-                      tr('panel.moveNewPathLabel'),
-                    ),
-                    h('input', {
-                      id: 'session-kit-move-new-path',
-                      type: 'text',
-                      className: styles.search,
-                      value: moveNewPath,
-                      placeholder: tr('panel.moveNewPathPlaceholder'),
-                      disabled: busy !== '',
-                      onChange: (event) => setMoveNewPath(event.target.value),
-                    }),
-                    h(
-                      'label',
-                      { className: styles.fieldLabel, htmlFor: 'session-kit-move-new-title' },
-                      tr('panel.moveNewTitleLabel'),
-                    ),
-                    h('input', {
-                      id: 'session-kit-move-new-title',
-                      type: 'text',
-                      className: styles.search,
-                      value: moveNewTitle,
-                      placeholder: tr('panel.moveNewTitlePlaceholder'),
-                      disabled: busy !== '',
-                      onChange: (event) => setMoveNewTitle(event.target.value),
-                    }),
-                    h('p', { className: styles.modeHint }, tr('panel.moveNewWorkspaceHint')),
-                    moveNewPath.trim() !== '' && !movePathValid
-                      ? h('p', { className: styles.fieldError }, tr('panel.moveTargetInvalid'))
-                      : null,
-                  ),
+              moveRegroup
+                ? moveTargetSelect
+                : h('div', { className: styles.fieldColumn }, moveTargetKindChooser, moveTargetChooser),
               h('p', { className: styles.modeHint }, tr('panel.moveTargetSummary', { target: moveTargetLabel })),
-              h(
-                'label',
-                { className: styles.checkRow },
-                h('input', {
-                  type: 'checkbox',
-                  checked: moveRegroup,
-                  disabled: busy !== '',
-                  onChange: (event) => {
-                    setMoveRegroup(event.target.checked)
-                    setMoveUnderstood(false)
-                  },
-                }),
-                h('span', { className: styles.checkText }, tr('panel.moveRegroupLabel')),
-              ),
-              h('p', { className: styles.modeHint }, tr('panel.moveRegroupHint')),
+              h('p', { className: styles.modeHint }, tr(moveRegroup ? 'panel.moveRegroupHint' : 'panel.moveCopyHint')),
             ),
             details: linesNode([
               tr(moveRegroup ? 'panel.moveRegroupSourceSummary' : 'panel.moveSourceSummary', {
@@ -4773,7 +4905,7 @@ function SessionKitPanel(props) {
           })
         : confirmDialogNode({
             tr,
-            title: tr('panel.moveConfirmTitle'),
+            title: tr(moveRegroup ? 'panel.moveRegroupConfirmTitle' : 'panel.moveConfirmTitle'),
             body: tr(moveRegroup ? 'panel.moveRegroupConfirmBody' : 'panel.moveConfirmBody', {
               count: moveRequest.sessionIds.length,
             }),
@@ -4782,34 +4914,39 @@ function SessionKitPanel(props) {
               'div',
               { className: styles.fieldColumn },
               h('p', { className: styles.modeHint }, tr('panel.moveTargetSummary', { target: moveTargetLabel })),
-              h(
-                'label',
-                { className: styles.checkRow },
-                h('input', {
-                  type: 'checkbox',
-                  checked: moveUnderstood,
-                  disabled: busy !== '',
-                  onChange: (event) => setMoveUnderstood(event.target.checked),
-                }),
-                h('span', { className: styles.checkText }, tr('panel.moveAcknowledge')),
-              ),
+              moveRegroup
+                ? null
+                : h(
+                    'label',
+                    { className: styles.checkRow },
+                    h('input', {
+                      type: 'checkbox',
+                      checked: moveUnderstood,
+                      disabled: busy !== '',
+                      onChange: (event) => setMoveUnderstood(event.target.checked),
+                    }),
+                    h('span', { className: styles.checkText }, tr('panel.moveAcknowledge')),
+                  ),
             ),
+            details: linesNode([tr(moveRegroup ? 'panel.moveRegroupNote' : 'panel.moveNote')]),
             note: '',
-            danger: true,
-            confirmRole: 'danger',
-            confirmLabel: tr('panel.moveConfirm'),
+            danger: !moveRegroup,
+            confirmRole: moveRegroup ? 'primary' : 'danger',
+            confirmLabel: tr(moveRegroup ? 'panel.moveConfirmRegroup' : 'panel.moveConfirm'),
             busyLabel: tr('panel.moveBusy'),
             busy: busy !== '',
             busyAction: busy === 'move',
-            confirmDisabled: !moveUnderstood,
+            confirmDisabled: moveRegroup ? false : !moveUnderstood,
             onCancel: () => setMoveRequest(null),
             onConfirm: () => {
-              const target = {
-                ...(moveTargetKind === 'new'
-                  ? { kind: 'new', path: moveNewPath.trim(), title: moveNewTitle.trim() }
-                  : { kind: 'existing', workspaceId: moveTarget }),
-                ...(moveRegroup ? { regroup: true } : {}),
-              }
+              const target = moveRegroup
+                ? { mode: 'regroup', kind: 'existing', workspaceId: moveTarget }
+                : {
+                    mode: 'copy',
+                    ...(moveTargetKind === 'new'
+                      ? { kind: 'new', path: moveNewPath.trim(), title: moveNewTitle.trim() }
+                      : { kind: 'existing', workspaceId: moveTarget }),
+                  }
               void runMove(moveRequest.sessionIds, target)
             },
           })
@@ -4954,7 +5091,7 @@ function SessionKitPanel(props) {
             title: workspaceArchiveConfirm.title,
             count: workspaceArchiveConfirm.sessionCount,
           }),
-          items: [workspaceArchiveConfirm.path],
+          items: workspaceArchiveConfirm.folders,
           note: tr('panel.workspaceArchiveNote'),
           confirmRole: 'primary',
           confirmLabel: tr('panel.workspaceArchiveConfirm'),
@@ -5167,6 +5304,11 @@ function normalizeWorkspaceArchive(raw) {
       workspaceId: pickString(workspace.workspaceId ?? workspace.id),
       title: pickString(workspace.title),
       path: pickString(workspace.path),
+      folders: Array.isArray(workspace.resources)
+        ? workspace.resources
+            .map((resource) => (resource !== null && typeof resource === 'object' ? pickString(resource.path) : ''))
+            .filter((path) => path !== '')
+        : [],
     },
     sessionCount: pickNumber(record.sessionCount),
     preArchivedCount: pickNumber(record.preArchivedCount),
@@ -5175,6 +5317,9 @@ function normalizeWorkspaceArchive(raw) {
     restoredAt: pickString(record.restoredAt),
     pendingSessionIds: Array.isArray(record.pendingSessionIds)
       ? record.pendingSessionIds.filter((id) => typeof id === 'string')
+      : [],
+    pendingResourcePaths: Array.isArray(record.pendingResourcePaths)
+      ? record.pendingResourcePaths.filter((path) => typeof path === 'string')
       : [],
     warnings: Array.isArray(record.warnings) ? record.warnings.filter((line) => typeof line === 'string') : [],
   }
@@ -5245,6 +5390,9 @@ async function restoreWorkspaceOnHost(archiveId) {
     completed: payload.completed !== false,
     pendingSessionIds: Array.isArray(payload.pendingSessionIds)
       ? payload.pendingSessionIds.filter((id) => typeof id === 'string')
+      : [],
+    pendingResourcePaths: Array.isArray(payload.pendingResourcePaths)
+      ? payload.pendingResourcePaths.filter((path) => typeof path === 'string')
       : [],
   }
 }
@@ -5379,8 +5527,7 @@ async function migrateSelection(sessionIds) {
  * @returns {Promise<object>} the Host payload (`moved`, `skipped`, `warnings`)
  */
 async function moveToWorkspace(target, sessionIds) {
-  const requestBody = { sessionIds, confirm: true }
-  if (target.regroup === true) requestBody.regroup = true
+  const requestBody = { sessionIds, confirm: true, mode: target.mode === 'regroup' ? 'regroup' : 'copy' }
   if (target.kind === 'new') {
     requestBody.newWorkspacePath = target.path
     if (typeof target.title === 'string' && target.title.trim() !== '')

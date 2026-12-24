@@ -190,7 +190,7 @@ test('move copies the log under a new id, attaches it, then trashes the source',
       live: () => ({}),
     })
 
-    const result = await moveSessions(ctx, { workspaceId: 'ws-target', sessionIds: [sourceId], trashDir })
+    const result = await moveSessions(ctx, { mode: 'copy', workspaceId: 'ws-target', sessionIds: [sourceId], trashDir })
 
     assert.equal(result.target.workspaceId, 'ws-target')
     assert.equal(result.target.path, await realpath(targetDir))
@@ -250,7 +250,12 @@ test('a seeded source becomes an unseeded standalone copy', async () => {
       workspaces: [{ id: 'ws', path: targetDir }],
       snapshots: [{ header: docs.get(sourceId).header, location: { kind: 'jsonl', path: paths.logPath } }],
     })
-    const result = await moveSessions(ctx, { workspaceId: 'ws', sessionIds: [sourceId], trashDir: join(root, 'trash') })
+    const result = await moveSessions(ctx, {
+      mode: 'copy',
+      workspaceId: 'ws',
+      sessionIds: [sourceId],
+      trashDir: join(root, 'trash'),
+    })
     const copy = docs.get(result.moved[0].sessionId)
     assert.equal(copy.header.isSeeded, false)
     assert.deepEqual(copy.events[0].data, {})
@@ -268,7 +273,7 @@ test('a running source is skipped before any copy is written', async () => {
     live: {},
     agent: { status: 'running' },
   })
-  const result = await moveSessions(ctx, { workspaceId: 'ws', sessionIds: ['session-live'] })
+  const result = await moveSessions(ctx, { mode: 'copy', workspaceId: 'ws', sessionIds: ['session-live'] })
   assert.equal(result.moved.length, 0)
   assert.equal(result.skipped[0].reason, 'active')
   assert.equal(calls.created.length, 0)
@@ -285,6 +290,7 @@ test('subagent transcripts and legacy logs are skipped with stable reasons', asy
     snapshots: [],
   })
   const result = await moveSessions(ctx, {
+    mode: 'copy',
     workspaceId: 'ws',
     sessionIds: ['session-sub', 'session-old'],
   })
@@ -317,7 +323,12 @@ test('a copy that cannot be read back leaves the source untouched', async () => 
         throw new Error('cannot replay')
       },
     })
-    const result = await moveSessions(ctx, { workspaceId: 'ws', sessionIds: [sourceId], trashDir: join(root, 'trash') })
+    const result = await moveSessions(ctx, {
+      mode: 'copy',
+      workspaceId: 'ws',
+      sessionIds: [sourceId],
+      trashDir: join(root, 'trash'),
+    })
     assert.equal(result.moved.length, 0)
     assert.equal(result.skipped[0].reason, 'verify-failed')
     assert.equal((await readFile(paths.logPath)).length, 0)
@@ -346,7 +357,12 @@ test('a trash failure keeps the copy and reports sourceTrashed:false', async () 
       snapshots: [{ header: docs.get(sourceId).header, location: { kind: 'jsonl', path: paths.logPath } }],
       listSnapshots: () => [],
     })
-    const result = await moveSessions(ctx, { workspaceId: 'ws', sessionIds: [sourceId], trashDir: join(root, 'trash') })
+    const result = await moveSessions(ctx, {
+      mode: 'copy',
+      workspaceId: 'ws',
+      sessionIds: [sourceId],
+      trashDir: join(root, 'trash'),
+    })
     assert.equal(result.moved.length, 1)
     assert.equal(result.moved[0].sourceTrashed, false)
     assert.ok(result.moved[0].warnings.some((warning) => warning.includes('没有移入回收站')))
@@ -700,4 +716,67 @@ test('regroup mode moves workspace membership with the official detach/attach pa
   assert.deepEqual(calls.attached, [{ workspaceId: 'ws-dst', sessionId: 'session-a' }])
   assert.equal(calls.created.length, 0, 'grouping does not copy logs')
   assert.equal(docs.size, 0)
+})
+
+test('an existing workspace destination defaults to the official membership change on DSH 0.4', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'dsk-regroup-default-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const sourcePath = join(root, 'source')
+  const targetPath = join(root, 'target')
+  await mkdir(sourcePath)
+  await mkdir(targetPath)
+  const docs = new Map()
+  const { ctx, calls } = makeContext({
+    docs,
+    workspaces: [
+      { id: 'ws-src', title: 'Source', path: sourcePath, sessionIds: ['session-a'] },
+      { id: 'ws-dst', title: 'Target', path: targetPath, sessionIds: [] },
+    ],
+    snapshots: [],
+  })
+  const result = await moveSessions(ctx, { workspaceId: 'ws-dst', sessionIds: ['session-a'] })
+  assert.equal(result.mode, 'regroup')
+  assert.equal(result.regrouped, true)
+  assert.deepEqual(calls.detached, [{ workspaceId: 'ws-src', sessionId: 'session-a' }])
+  assert.deepEqual(calls.attached, [{ workspaceId: 'ws-dst', sessionId: 'session-a' }])
+  assert.equal(calls.created.length, 0)
+  assert.equal(docs.size, 0, 'no log copy was written')
+})
+
+test('mode copy explicitly selects copy-then-trash for an existing workspace; conflicts and regroup+new workspace are refused', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'dsk-regroup-mode-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const sourcePath = join(root, 'source')
+  const targetPath = join(root, 'target')
+  await mkdir(sourcePath)
+  await mkdir(targetPath)
+  const docs = new Map()
+  const { ctx } = makeContext({
+    docs,
+    workspaces: [
+      { id: 'ws-src', title: 'Source', path: sourcePath, sessionIds: ['session-a'] },
+      { id: 'ws-dst', title: 'Target', path: targetPath, sessionIds: [] },
+    ],
+    snapshots: [],
+  })
+  await assert.rejects(
+    moveSessions(ctx, { workspaceId: 'ws-dst', sessionIds: ['session-a'], mode: 'regroup', regroup: false }),
+    (error) => error.code === 'invalid-argument' && /冲突/u.test(error.message),
+  )
+  await assert.rejects(
+    moveSessions(ctx, { newWorkspace: { path: targetPath }, sessionIds: ['session-a'], mode: 'regroup' }),
+    (error) => error.code === 'invalid-argument' && /新建工作区目标只能使用复制模式/u.test(error.message),
+  )
+  // mode:"copy" is accepted for an existing workspace. `session-a` is only in
+  // the in-memory fixtures here, so the copy path reports it as read-failed; the
+  // important assertion is that it attempted the copy path instead of regroup.
+  const result = await moveSessions(ctx, {
+    mode: 'copy',
+    workspaceId: 'ws-dst',
+    sessionIds: ['session-a'],
+    trashDir: join(root, 'trash'),
+  })
+  assert.equal(result.mode, 'copy')
+  assert.equal(result.regrouped, false)
+  assert.equal(result.target.workspaceId, 'ws-dst')
 })

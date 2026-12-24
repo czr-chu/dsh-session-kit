@@ -7,8 +7,10 @@
  * memory until the app exits, so treating that as activity blocks idle
  * conversations forever. The backend uses the same rule: the
  * `workspace/session-activity` waterfall, not the in-memory store. Legacy rows
- * additionally block move/compress because those rewrites require the current
- * event format. These blocks only keep the controls honest before a request is
+ * block compress because a rewrite requires the current event format; a
+ * membership-only move does not read or rewrite the log, so it can regroup a
+ * legacy Session (copy move may still skip it in the backend). These blocks
+ * only keep the controls honest before a request is
  * sent; no block ever stops an agent.
  */
 
@@ -29,6 +31,6 @@ export function dangerBlocks(sessions, action) {
   ).length
   const blocks = []
   if (active > 0) blocks.push({ reason: 'active', count: active })
-  if ((action === 'move' || action === 'compress') && legacy > 0) blocks.push({ reason: 'legacy', count: legacy })
+  if (action === 'compress' && legacy > 0) blocks.push({ reason: 'legacy', count: legacy })
   return blocks
 }

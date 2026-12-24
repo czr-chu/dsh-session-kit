@@ -401,3 +401,57 @@ test('DSH 0.4 file plan follows the environment recorded by a regrouped session'
     true,
   )
 })
+
+test('DSH 0.4 file plan follows the environment recorded by an ungrouped session without adding workspace defaults', async (t) => {
+  const rootA = tempDir(t, 'env-a')
+  const rootB = tempDir(t, 'env-b')
+  const extraB = tempDir(t, 'env-b-extra')
+  const cwdRoot = tempDir(t, 'env-cwd')
+  const mainFile = writeFile(rootB, 'main.txt')
+  const extraFile = writeFile(extraB, 'report.txt')
+  const workspaceDefaultFile = writeFile(rootA, 'default-only.txt')
+  const sessions = new Map()
+  sessions.set('session-orphan', {
+    snapshot: snapshotOf('session-orphan', { cwd: cwdRoot }),
+    events: [
+      { type: 'environment/change', data: { id: 'env-b' } },
+      {
+        type: 'deliverables/presented',
+        data: { files: [{ path: mainFile }, { path: extraFile }, { path: workspaceDefaultFile }] },
+      },
+    ],
+  })
+  // The session is not a member of any workspace: workspace defaults must not
+  // become roots. Only the logged environment (main + extra) and the cwd do.
+  const registry = {
+    async list() {
+      return [{ id: 'ws-decoy', defaultEnvironmentId: 'env-a', sessionIds: [] }]
+    },
+    environments: {
+      get(id) {
+        if (id === 'env-b') {
+          return {
+            resources: [
+              { kind: 'dir', path: rootB },
+              { kind: 'dir', path: extraB },
+            ],
+          }
+        }
+        if (id === 'env-a') return { resources: [{ kind: 'dir', path: rootA }] }
+        return undefined
+      },
+    },
+  }
+  const plan = await deriveSessionFilePlan(
+    fakeContext({ sessionPersistence: persistenceMock(sessions), workspaceRegistry: registry }),
+    ['session-orphan'],
+  )
+  assert.deepEqual(plan.files.map((file) => file.path).sort(), [extraFile, mainFile].sort())
+  assert.equal(plan.files.find((file) => file.path === mainFile).root, rootB)
+  assert.equal(plan.files.find((file) => file.path === extraFile).root, extraB)
+  assert.equal(
+    plan.skipped.some((entry) => entry.path === workspaceDefaultFile && entry.reason === 'outside-workspace'),
+    true,
+    'the ungrouped session does not gain the decoy workspace default directory',
+  )
+})

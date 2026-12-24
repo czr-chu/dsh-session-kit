@@ -1,5 +1,7 @@
 # 0004 — 多工作区备份：每个工作区各自一个 ZIP
 
+> 0.17.0 起 Workspace backup 默认完整日志，并明确当前仅打包主文件夹；multi-root backup 仍是后续设计。详见 [0015](0015-dsh-0.4-move-and-backup-honesty.md)。
+
 
 > DSH 0.4 工作区主目录通过 `workspaceRegistry.environments.mainDirectory(...)` 读取；备份仅打包主目录，附加环境目录会提示未包含。详见 [0014](0014-dsh-0.4-workspaces-and-official-apis.md)。
 
